@@ -1,0 +1,70 @@
+import type { Request, Response, NextFunction } from "express";
+import type { JwtPayload } from "jsonwebtoken";
+
+import { tokenService } from "../modules/auth/token.service.js";
+import { authRepository } from "../modules/auth/auth.repository.js";
+import { AppError } from "../utils/AppError.js";
+
+export const authenticate = async (
+    req: Request,
+    _res: Response,
+    next: NextFunction
+) => {
+    try {
+        const authorization = req.headers.authorization;
+
+        if (!authorization?.startsWith("Bearer ")) {
+            throw new AppError("Authentication required", 401);
+        }
+
+        const accessToken = authorization.slice(7);
+
+        let decoded: string | JwtPayload;
+
+        // Verify JWT separately so database errors aren't mistaken
+        // for invalid tokens.
+        try {
+            decoded = tokenService.verifyAccessToken(accessToken);
+        } catch {
+            throw new AppError("Invalid or expired access token", 401);
+        }
+
+        if (typeof decoded === "string") {
+            throw new AppError("Invalid access token", 401);
+        }
+
+        const payload = decoded as JwtPayload & {
+            userId?: string;
+        };
+
+        if (
+            !payload.sub ||
+            !payload.userId ||
+            payload.sub !== payload.userId
+        ) {
+            throw new AppError("Invalid access token", 401);
+        }
+
+        // Fetch the latest user information from PostgreSQL.
+        const user = await authRepository.findUserById(payload.userId);
+
+        if (!user) {
+            throw new AppError("User not found", 401);
+        }
+
+        // Reject suspended and deactivated accounts.
+        if (user.status !== "ACTIVE") {
+            throw new AppError("Your account is not active", 403);
+        }
+
+        // Always use the current database role, not the JWT role.
+        req.user = {
+            userId: user.id,
+            role: user.role,
+        };
+
+        next();
+    } catch (error) {
+        next(error);
+    }
+};

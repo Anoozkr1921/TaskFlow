@@ -1,0 +1,230 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum JobStatus {
+  PENDING
+  QUEUED
+  SCHEDULED
+  PROCESSING
+  RETRYING
+  COMPLETED
+  DEAD_LETTER
+  CANCELLED
+}
+
+enum LogLevel {
+  DEBUG
+  INFO
+  WARN
+  ERROR
+}
+
+enum OutboxStatus {
+  PENDING
+  PROCESSING
+  PUBLISHED
+  FAILED
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+// ==========================================
+// USER
+// ==========================================
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String?  @db.VarChar(100)
+  email        String   @unique @db.VarChar(255)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  role         UserRole @default(USER)
+  status       UserStatus @default(ACTIVE)
+
+  jobs               Job[]
+  idempotencyRecords IdempotencyRecord[]
+
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  refreshTokens RefreshToken[]
+
+  @@map("users")
+}
+
+// ==========================================
+// JOB
+// ==========================================
+
+model Job {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @map("user_id") @db.Uuid
+
+  // Identifies which processor should execute this job.
+  type      String @db.VarChar(100)
+  queueName String @default("default") @map("queue_name") @db.VarChar(100)
+
+  // Input supplied by the client.
+  payload Json
+
+  status   JobStatus @default(PENDING)
+  priority Int       @default(0)
+
+  // Retry configuration and execution tracking.
+  attempts    Int  @default(0)
+  maxAttempts Int  @default(3)
+  timeoutMs   Int? @map("timeout_ms")
+
+  // Scheduling and execution timestamps.
+  scheduledAt DateTime? @map("scheduled_at") @db.Timestamptz(6)
+  startedAt   DateTime? @map("started_at") @db.Timestamptz(6)
+  finishedAt  DateTime? @map("finished_at") @db.Timestamptz(6)
+
+  // Execution progress and output.
+  progress  Int     @default(0)
+  result    Json?
+  lastError String? @map("last_error") @db.Text
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  logs              JobLog[]
+  idempotencyRecord IdempotencyRecord?
+  outboxEvents      OutboxEvent[]
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Common query patterns.
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([status, scheduledAt])
+  @@index([queueName, status, priority])
+  @@map("jobs")
+}
+
+// ==========================================
+// JOB EXECUTION LOGS
+// ==========================================
+
+model JobLog {
+  id    String   @id @default(uuid()) @db.Uuid
+  jobId String   @map("job_id") @db.Uuid
+  level LogLevel @default(INFO)
+
+  event    String? @db.VarChar(100)
+  message  String  @db.Text
+  metadata Json?
+
+  job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([jobId, createdAt])
+  @@index([level, createdAt])
+  @@map("job_logs")
+}
+
+// ==========================================
+// IDEMPOTENCY RECORDS
+// ==========================================
+
+model IdempotencyRecord {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  jobId  String @unique @map("job_id") @db.Uuid
+
+  // Client-generated key and request fingerprint.
+  key         String @db.VarChar(255)
+  requestHash String @map("request_hash") @db.VarChar(64)
+
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  job  Job  @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  // A user cannot reuse the same key for a different request.
+  @@unique([userId, key])
+  @@index([expiresAt])
+  @@map("idempotency_records")
+}
+
+// ==========================================
+// TRANSACTIONAL OUTBOX
+// ==========================================
+
+model OutboxEvent {
+  id    String @id @default(uuid()) @db.Uuid
+  jobId String @map("job_id") @db.Uuid
+
+  eventType String @map("event_type") @db.VarChar(100)
+  dedupeKey String @unique @map("dedupe_key") @db.VarChar(255)
+
+  payload Json
+
+  status   OutboxStatus @default(PENDING)
+  attempts Int          @default(0)
+
+  availableAt DateTime  @default(now()) @map("available_at") @db.Timestamptz(6)
+  lockedAt    DateTime? @map("locked_at") @db.Timestamptz(6)
+  lockedBy    String?   @map("locked_by") @db.VarChar(100)
+  publishedAt DateTime? @map("published_at") @db.Timestamptz(6)
+
+  lastError String? @map("last_error") @db.Text
+
+  job Job @relation(fields: [jobId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, availableAt])
+  @@index([jobId, createdAt])
+  @@map("outbox_events")
+}
+
+model RefreshToken {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @map("user_id") @db.Uuid
+
+  // Groups tokens belonging to the same login session.
+  familyId String @default(uuid()) @map("family_id") @db.Uuid
+
+  // Store only the hash, never the raw refresh token.
+  tokenHash String @unique @map("token_hash") @db.VarChar(64)
+
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  // Points to the replacement token after rotation.
+  replacedByTokenId String? @unique @map("replaced_by_token_id") @db.Uuid
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  replacedBy RefreshToken? @relation("TokenRotation", fields: [replacedByTokenId], references: [id], onDelete: SetNull)
+  replaces   RefreshToken? @relation("TokenRotation")
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([userId, familyId])
+  @@index([expiresAt])
+  @@index([revokedAt])
+  @@map("refresh_tokens")
+}
