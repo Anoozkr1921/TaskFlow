@@ -13,76 +13,81 @@ interface RotateRefreshTokenInput {
     currentTokenId: string;
     newToken: CreateRefreshTokenInput;
     now: Date;
+    replacementTokenEncrypted: string;
+    replacementTokenExpiresAt: Date;
 }
 
 export const refreshTokenRepository = {
-    // Create a new refresh-token record.
     async create(data: CreateRefreshTokenInput) {
-        return prisma.refreshToken.create({
-            data,
-        });
+        return prisma.refreshToken.create({ data });
     },
 
-    // Find a refresh token using its unique ID.
     async findById(tokenId: string) {
         return prisma.refreshToken.findUnique({
             where: { id: tokenId },
         });
     },
 
-    // Atomically revoke the old token and create its replacement.
     async rotate(data: RotateRefreshTokenInput) {
-        return prisma.$transaction(async (tx) => {
-            // 1. Create the replacement token first.
-            const newToken = await tx.refreshToken.create({
-                data: data.newToken,
-            });
+        return prisma.$transaction(
+            async (tx) => {
+                // Serialize refresh rotation against logout-all.
+                await tx.$queryRaw`
+                    SELECT id
+                    FROM users
+                    WHERE id = ${data.newToken.userId}::uuid
+                    FOR UPDATE
+                `;
 
-            // 2. Revoke the old token and link it to the replacement.
-            const revoked = await tx.refreshToken.updateMany({
-                where: {
-                    id: data.currentTokenId,
-                    revokedAt: null,
-                    expiresAt: {
-                        gt: data.now,
-                    },
-                },
-                data: {
-                    revokedAt: data.now,
-                    replacedByTokenId: newToken.id,
-                },
-            });
+                // Create the replacement token.
+                const newToken = await tx.refreshToken.create({
+                    data: data.newToken,
+                });
 
-            // 3. If the old token could not be revoked,
-            // remove the newly created token.
-            if (revoked.count !== 1) {
-                await tx.refreshToken.delete({
+                // Revoke the old token.
+                const revoked = await tx.refreshToken.updateMany({
                     where: {
-                        id: newToken.id,
+                        id: data.currentTokenId,
+                        revokedAt: null,
+                        expiresAt: { gt: data.now },
+                    },
+                    data: {
+                        revokedAt: data.now,
+                        replacedByTokenId: newToken.id,
+                        replacementTokenEncrypted:
+                            data.replacementTokenEncrypted,
+                        replacementTokenExpiresAt:
+                            data.replacementTokenExpiresAt,
                     },
                 });
 
-                return null;
-            }
+                if (revoked.count !== 1) {
+                    await tx.refreshToken.delete({
+                        where: { id: newToken.id },
+                    });
 
-            return newToken;
-        });
+                    return null;
+                }
+
+                return newToken;
+            },
+            {
+                maxWait: 10000,
+                timeout: 20000,
+            }
+        );
     },
 
-    // Revoke one active token.
     async revokeToken(tokenId: string, now: Date) {
         return prisma.refreshToken.updateMany({
             where: {
                 id: tokenId,
                 revokedAt: null,
             },
-            data: {
-                revokedAt: now,
-            },
+            data: { revokedAt: now },
         });
     },
 
-    // Revoke every active token belonging to a login session.
     async revokeFamily(
         userId: string,
         familyId: string,
@@ -94,20 +99,42 @@ export const refreshTokenRepository = {
                 familyId,
                 revokedAt: null,
             },
-            data: {
-                revokedAt: now,
-            },
+            data: { revokedAt: now },
         });
     },
+
     async revokeAllForUser(userId: string, now: Date) {
-        return prisma.refreshToken.updateMany({
-            where: {
-                userId,
-                revokedAt: null,
+        return prisma.$transaction(
+            async (tx) => {
+                // Acquire the same lock used by refresh rotation.
+                await tx.$queryRaw`
+                    SELECT id
+                    FROM users
+                    WHERE id = ${userId}::uuid
+                    FOR UPDATE
+                `;
+
+                // Invalidate all existing access tokens.
+                await tx.user.update({
+                    where: { id: userId },
+                    data: {
+                        tokenVersion: { increment: 1 },
+                    },
+                });
+
+                // Revoke all active refresh tokens.
+                return tx.refreshToken.updateMany({
+                    where: {
+                        userId,
+                        revokedAt: null,
+                    },
+                    data: { revokedAt: now },
+                });
             },
-            data: {
-                revokedAt: now,
-            },
-        });
+            {
+                maxWait: 10000,
+                timeout: 20000,
+            }
+        );
     },
 };

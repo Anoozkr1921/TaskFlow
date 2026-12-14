@@ -1,6 +1,12 @@
 
 import { z } from "zod";
 
+const passwordByteLimit = (message: string) =>
+    z.string().refine(
+        (value) => Buffer.byteLength(value, "utf8") <= 72,
+        { message }
+    );
+
 export const registerSchema = z
     .object({
         name: z
@@ -20,7 +26,11 @@ export const registerSchema = z
         password: z
             .string()
             .min(8, "Password must contain at least 8 characters")
-            .max(72, "Password cannot exceed 72 characters"),
+            .pipe(
+                passwordByteLimit(
+                    "Password cannot exceed 72 UTF-8 bytes"
+                )
+            ),
     })
     .strict();
 
@@ -35,8 +45,8 @@ export const loginSchema = z
 
         password: z
             .string()
-            .min(1, "Password is required")
-            .max(72, "Invalid credentials"),
+            .min(1, "Invalid credentials")
+            .pipe(passwordByteLimit("Invalid credentials")),
     })
     .strict();
 

@@ -52,12 +52,14 @@ enum UserStatus {
 // ==========================================
 
 model User {
-  id           String   @id @default(uuid()) @db.Uuid
-  name         String?  @db.VarChar(100)
-  email        String   @unique @db.VarChar(255)
-  passwordHash String   @map("password_hash") @db.VarChar(255)
-  role         UserRole @default(USER)
+  id           String     @id @default(uuid()) @db.Uuid
+  name         String?    @db.VarChar(100)
+  email        String     @unique @db.VarChar(255)
+  passwordHash String     @map("password_hash") @db.VarChar(255)
+  role         UserRole   @default(USER)
   status       UserStatus @default(ACTIVE)
+
+  tokenVersion Int @default(0) @map("token_version")
 
   jobs               Job[]
   idempotencyRecords IdempotencyRecord[]
@@ -214,6 +216,13 @@ model RefreshToken {
 
   // Points to the replacement token after rotation.
   replacedByTokenId String? @unique @map("replaced_by_token_id") @db.Uuid
+
+  // Temporarily stores the encrypted replacement token
+  // to support concurrent refresh requests.
+  replacementTokenEncrypted String? @map("replacement_token_encrypted") @db.Text
+
+  // Expiry of the temporary replacement-token recovery window.
+  replacementTokenExpiresAt DateTime? @map("replacement_token_expires_at") @db.Timestamptz(6)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

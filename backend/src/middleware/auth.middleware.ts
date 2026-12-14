@@ -35,12 +35,16 @@ export const authenticate = async (
 
         const payload = decoded as JwtPayload & {
             userId?: string;
+            tokenVersion?: number;
         };
 
         if (
             !payload.sub ||
             !payload.userId ||
-            payload.sub !== payload.userId
+            payload.sub !== payload.userId ||
+            typeof payload.tokenVersion !== "number" ||
+            !Number.isInteger(payload.tokenVersion) ||
+            payload.tokenVersion < 0
         ) {
             throw new AppError("Invalid access token", 401);
         }
@@ -51,7 +55,10 @@ export const authenticate = async (
         if (!user) {
             throw new AppError("User not found", 401);
         }
-
+        // Reject access tokens issued before the user's token version changed.
+        if (payload.tokenVersion !== user.tokenVersion) {
+            throw new AppError("Access token has been revoked", 401);
+        }
         // Reject suspended and deactivated accounts.
         if (user.status !== "ACTIVE") {
             throw new AppError("Your account is not active", 403);

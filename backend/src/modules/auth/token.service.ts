@@ -8,6 +8,7 @@ import { env } from "../../config/env.js";
 interface AccessTokenPayload {
     userId: string;
     role: string;
+    tokenVersion: number;
 }
 
 interface RefreshTokenPayload {
@@ -16,10 +17,15 @@ interface RefreshTokenPayload {
 }
 
 export const tokenService = {
-    generateAccessToken(userId: string, role: string): string {
+    generateAccessToken(
+        userId: string,
+        role: string,
+        tokenVersion: number
+    ): string {
         const payload: AccessTokenPayload = {
             userId,
             role,
+            tokenVersion,
         };
 
         return jwt.sign(payload, env.JWT_ACCESS_SECRET, {

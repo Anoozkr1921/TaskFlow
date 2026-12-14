@@ -51,7 +51,8 @@ export const authService = {
 
         const session = await sessionService.createSession(
             user.id,
-            user.role
+            user.role,
+            user.tokenVersion,
         );
 
         return {

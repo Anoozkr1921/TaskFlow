@@ -1,3 +1,4 @@
+
 import { randomUUID } from "node:crypto";
 
 import { AppError } from "../../utils/AppError.js";
@@ -5,24 +6,100 @@ import { authRepository } from "./auth.repository.js";
 import { env } from "../../config/env.js";
 import { tokenService } from "./token.service.js";
 import { refreshTokenRepository } from "./refresh-token.repository.js";
+import { cryptoService } from "../../utils/crypto.js";
+
+const RECOVERY_WINDOW_MS = 30 * 1000;
 
 
 function getRefreshTokenExpiryDate(): Date {
     const duration = env.JWT_REFRESH_EXPIRES_IN;
-    const days = Number.parseInt(duration, 10);
+    const match = /^([1-9]\d*)(s|m|h|d)$/.exec(duration);
 
-    if (!Number.isFinite(days) || days <= 0) {
+    if (!match) {
         throw new Error(
             `Invalid JWT_REFRESH_EXPIRES_IN configuration: ${duration}`
         );
     }
 
-    return new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+    const amount = Number(match[1]);
+    const unit = match[2];
+
+    const millisecondsPerUnit: Record<string, number> = {
+        s: 1000,
+        m: 60 * 1000,
+        h: 60 * 60 * 1000,
+        d: 24 * 60 * 60 * 1000,
+    };
+
+    const milliseconds = amount * millisecondsPerUnit[unit];
+
+    if (!Number.isSafeInteger(milliseconds)) {
+        throw new Error("Refresh-token duration is too large");
+    }
+
+    return new Date(Date.now() + milliseconds);
+}
+
+
+type StoredRefreshToken = NonNullable<
+    Awaited<ReturnType<typeof refreshTokenRepository.findById>>
+>;
+
+async function recoverReplacementToken(
+    storedToken: StoredRefreshToken
+): Promise<{ refreshToken: string; expiresAt: Date } | null> {
+    const recoveryDeadline = storedToken.replacementTokenExpiresAt;
+
+    if (
+        !storedToken.replacedByTokenId ||
+        !storedToken.replacementTokenEncrypted ||
+        !recoveryDeadline ||
+        recoveryDeadline <= new Date()
+    ) {
+        return null;
+    }
+
+    try {
+        const replacementToken = cryptoService.decrypt(
+            storedToken.replacementTokenEncrypted
+        );
+
+        const replacementPayload =
+            tokenService.verifyAndDecodeRefreshToken(replacementToken);
+
+        const replacementRecord =
+            await refreshTokenRepository.findById(
+                storedToken.replacedByTokenId
+            );
+
+        if (
+            replacementPayload.tokenId !== storedToken.replacedByTokenId ||
+            replacementPayload.userId !== storedToken.userId ||
+            replacementPayload.familyId !== storedToken.familyId ||
+            !replacementRecord ||
+            replacementRecord.revokedAt ||
+            replacementRecord.expiresAt <= new Date() ||
+            replacementRecord.userId !== storedToken.userId ||
+            replacementRecord.familyId !== storedToken.familyId ||
+            replacementRecord.tokenHash !==
+            tokenService.hashRefreshToken(replacementToken)
+        ) {
+            return null;
+        }
+
+        return {
+            refreshToken: replacementToken,
+            expiresAt: replacementRecord.expiresAt,
+        };
+    } catch {
+        // Invalid, expired, or corrupted recovery data fails closed.
+        return null;
+    }
 }
 
 
 export const sessionService = {
-    async createSession(userId: string, role: string) {
+    async createSession(userId: string, role: string, tokenVersion: number) {
         const familyId = randomUUID();
         const tokenId = randomUUID();
 
@@ -43,7 +120,11 @@ export const sessionService = {
             expiresAt,
         });
 
-        const accessToken = tokenService.generateAccessToken(userId, role);
+        const accessToken = tokenService.generateAccessToken(
+            userId,
+            role,
+            tokenVersion
+        );
 
         return {
             accessToken,
@@ -81,7 +162,31 @@ export const sessionService = {
             throw new AppError("Invalid refresh token", 401);
         }
 
+        // Handle an already-used refresh token.
         if (storedToken.revokedAt) {
+            const recovered = await recoverReplacementToken(storedToken);
+
+            if (recovered) {
+                const user = await authRepository.findUserById(
+                    storedToken.userId
+                );
+
+                if (!user) {
+                    throw new AppError("Invalid refresh token", 401);
+                }
+
+                return {
+                    accessToken: tokenService.generateAccessToken(
+                        user.id,
+                        user.role,
+                        user.tokenVersion
+                    ),
+                    refreshToken: recovered.refreshToken,
+                    expiresAt: recovered.expiresAt,
+                };
+            }
+
+            // Reuse outside the recovery window is treated as suspicious.
             if (storedToken.replacedByTokenId) {
                 await refreshTokenRepository.revokeFamily(
                     storedToken.userId,
@@ -92,7 +197,6 @@ export const sessionService = {
 
             throw new AppError("Refresh token has already been used", 401);
         }
-
         if (storedToken.expiresAt <= new Date()) {
             throw new AppError("Refresh token has expired", 401);
         }
@@ -123,19 +227,44 @@ export const sessionService = {
                 tokenHash: tokenService.hashRefreshToken(newRefreshToken),
                 expiresAt: getRefreshTokenExpiryDate(),
             },
+            replacementTokenEncrypted:
+                cryptoService.encrypt(newRefreshToken),
+            replacementTokenExpiresAt: new Date(
+                now.getTime() + RECOVERY_WINDOW_MS
+            ),
         });
 
+
         if (!rotatedToken) {
+            // Another request may have completed the rotation.
+            // Recover the same replacement token instead of creating another one.
             const latestToken = await refreshTokenRepository.findById(
                 storedToken.id
             );
 
-            if (latestToken?.replacedByTokenId) {
-                await refreshTokenRepository.revokeFamily(
-                    latestToken.userId,
-                    latestToken.familyId,
-                    new Date()
-                );
+            if (latestToken?.revokedAt) {
+                const recovered = await recoverReplacementToken(latestToken);
+
+                if (recovered) {
+                    return {
+                        accessToken: tokenService.generateAccessToken(
+                            user.id,
+                            user.role,
+                            user.tokenVersion
+                        ),
+                        refreshToken: recovered.refreshToken,
+                        expiresAt: recovered.expiresAt,
+                    };
+                }
+
+                // Recovery failed. Revoke the family if this token was replaced.
+                if (latestToken.replacedByTokenId) {
+                    await refreshTokenRepository.revokeFamily(
+                        latestToken.userId,
+                        latestToken.familyId,
+                        new Date()
+                    );
+                }
             }
 
             throw new AppError("Refresh token is no longer valid", 401);
@@ -143,7 +272,8 @@ export const sessionService = {
 
         const newAccessToken = tokenService.generateAccessToken(
             user.id,
-            user.role
+            user.role,
+            user.tokenVersion
         );
 
         return {
@@ -161,7 +291,6 @@ export const sessionService = {
         try {
             payload = tokenService.verifyAndDecodeRefreshToken(refreshToken);
         } catch {
-            // Even an expired or invalid token should allow local logout.
             return;
         }
 
@@ -189,11 +318,11 @@ export const sessionService = {
             new Date()
         );
     },
+
     async logoutAll(userId: string) {
         await refreshTokenRepository.revokeAllForUser(
             userId,
             new Date()
         );
     },
-
 };

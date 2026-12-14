@@ -32,6 +32,8 @@ export type RefreshTokenMinAggregateOutputType = {
   expiresAt: Date | null
   revokedAt: Date | null
   replacedByTokenId: string | null
+  replacementTokenEncrypted: string | null
+  replacementTokenExpiresAt: Date | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -44,6 +46,8 @@ export type RefreshTokenMaxAggregateOutputType = {
   expiresAt: Date | null
   revokedAt: Date | null
   replacedByTokenId: string | null
+  replacementTokenEncrypted: string | null
+  replacementTokenExpiresAt: Date | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -56,6 +60,8 @@ export type RefreshTokenCountAggregateOutputType = {
   expiresAt: number
   revokedAt: number
   replacedByTokenId: number
+  replacementTokenEncrypted: number
+  replacementTokenExpiresAt: number
   createdAt: number
   updatedAt: number
   _all: number
@@ -70,6 +76,8 @@ export type RefreshTokenMinAggregateInputType = {
   expiresAt?: true
   revokedAt?: true
   replacedByTokenId?: true
+  replacementTokenEncrypted?: true
+  replacementTokenExpiresAt?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -82,6 +90,8 @@ export type RefreshTokenMaxAggregateInputType = {
   expiresAt?: true
   revokedAt?: true
   replacedByTokenId?: true
+  replacementTokenEncrypted?: true
+  replacementTokenExpiresAt?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -94,6 +104,8 @@ export type RefreshTokenCountAggregateInputType = {
   expiresAt?: true
   revokedAt?: true
   replacedByTokenId?: true
+  replacementTokenEncrypted?: true
+  replacementTokenExpiresAt?: true
   createdAt?: true
   updatedAt?: true
   _all?: true
@@ -179,6 +191,8 @@ export type RefreshTokenGroupByOutputType = {
   expiresAt: Date
   revokedAt: Date | null
   replacedByTokenId: string | null
+  replacementTokenEncrypted: string | null
+  replacementTokenExpiresAt: Date | null
   createdAt: Date
   updatedAt: Date
   _count: RefreshTokenCountAggregateOutputType | null
@@ -212,6 +226,8 @@ export type RefreshTokenWhereInput = {
   expiresAt?: Prisma.DateTimeFilter<"RefreshToken"> | Date | string
   revokedAt?: Prisma.DateTimeNullableFilter<"RefreshToken"> | Date | string | null
   replacedByTokenId?: Prisma.UuidNullableFilter<"RefreshToken"> | string | null
+  replacementTokenEncrypted?: Prisma.StringNullableFilter<"RefreshToken"> | string | null
+  replacementTokenExpiresAt?: Prisma.DateTimeNullableFilter<"RefreshToken"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"RefreshToken"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"RefreshToken"> | Date | string
   user?: Prisma.XOR<Prisma.UserScalarRelationFilter, Prisma.UserWhereInput>
@@ -227,6 +243,8 @@ export type RefreshTokenOrderByWithRelationInput = {
   expiresAt?: Prisma.SortOrder
   revokedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   replacedByTokenId?: Prisma.SortOrderInput | Prisma.SortOrder
+  replacementTokenEncrypted?: Prisma.SortOrderInput | Prisma.SortOrder
+  replacementTokenExpiresAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   user?: Prisma.UserOrderByWithRelationInput
@@ -245,6 +263,8 @@ export type RefreshTokenWhereUniqueInput = Prisma.AtLeast<{
   familyId?: Prisma.UuidFilter<"RefreshToken"> | string
   expiresAt?: Prisma.DateTimeFilter<"RefreshToken"> | Date | string
   revokedAt?: Prisma.DateTimeNullableFilter<"RefreshToken"> | Date | string | null
+  replacementTokenEncrypted?: Prisma.StringNullableFilter<"RefreshToken"> | string | null
+  replacementTokenExpiresAt?: Prisma.DateTimeNullableFilter<"RefreshToken"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"RefreshToken"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"RefreshToken"> | Date | string
   user?: Prisma.XOR<Prisma.UserScalarRelationFilter, Prisma.UserWhereInput>
@@ -260,6 +280,8 @@ export type RefreshTokenOrderByWithAggregationInput = {
   expiresAt?: Prisma.SortOrder
   revokedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   replacedByTokenId?: Prisma.SortOrderInput | Prisma.SortOrder
+  replacementTokenEncrypted?: Prisma.SortOrderInput | Prisma.SortOrder
+  replacementTokenExpiresAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.RefreshTokenCountOrderByAggregateInput
@@ -278,6 +300,8 @@ export type RefreshTokenScalarWhereWithAggregatesInput = {
   expiresAt?: Prisma.DateTimeWithAggregatesFilter<"RefreshToken"> | Date | string
   revokedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"RefreshToken"> | Date | string | null
   replacedByTokenId?: Prisma.UuidNullableWithAggregatesFilter<"RefreshToken"> | string | null
+  replacementTokenEncrypted?: Prisma.StringNullableWithAggregatesFilter<"RefreshToken"> | string | null
+  replacementTokenExpiresAt?: Prisma.DateTimeNullableWithAggregatesFilter<"RefreshToken"> | Date | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"RefreshToken"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"RefreshToken"> | Date | string
 }
@@ -288,6 +312,8 @@ export type RefreshTokenCreateInput = {
   tokenHash: string
   expiresAt: Date | string
   revokedAt?: Date | string | null
+  replacementTokenEncrypted?: string | null
+  replacementTokenExpiresAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   user: Prisma.UserCreateNestedOneWithoutRefreshTokensInput
@@ -303,6 +329,8 @@ export type RefreshTokenUncheckedCreateInput = {
   expiresAt: Date | string
   revokedAt?: Date | string | null
   replacedByTokenId?: string | null
+  replacementTokenEncrypted?: string | null
+  replacementTokenExpiresAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   replaces?: Prisma.RefreshTokenUncheckedCreateNestedOneWithoutReplacedByInput
@@ -314,6 +342,8 @@ export type RefreshTokenUpdateInput = {
   tokenHash?: Prisma.StringFieldUpdateOperationsInput | string
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  replacementTokenEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replacementTokenExpiresAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   user?: Prisma.UserUpdateOneRequiredWithoutRefreshTokensNestedInput
@@ -329,6 +359,8 @@ export type RefreshTokenUncheckedUpdateInput = {
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   replacedByTokenId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replacementTokenEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replacementTokenExpiresAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   replaces?: Prisma.RefreshTokenUncheckedUpdateOneWithoutReplacedByNestedInput
@@ -342,6 +374,8 @@ export type RefreshTokenCreateManyInput = {
   expiresAt: Date | string
   revokedAt?: Date | string | null
   replacedByTokenId?: string | null
+  replacementTokenEncrypted?: string | null
+  replacementTokenExpiresAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -352,6 +386,8 @@ export type RefreshTokenUpdateManyMutationInput = {
   tokenHash?: Prisma.StringFieldUpdateOperationsInput | string
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  replacementTokenEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replacementTokenExpiresAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -364,6 +400,8 @@ export type RefreshTokenUncheckedUpdateManyInput = {
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   replacedByTokenId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replacementTokenEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replacementTokenExpiresAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -391,6 +429,8 @@ export type RefreshTokenCountOrderByAggregateInput = {
   expiresAt?: Prisma.SortOrder
   revokedAt?: Prisma.SortOrder
   replacedByTokenId?: Prisma.SortOrder
+  replacementTokenEncrypted?: Prisma.SortOrder
+  replacementTokenExpiresAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -403,6 +443,8 @@ export type RefreshTokenMaxOrderByAggregateInput = {
   expiresAt?: Prisma.SortOrder
   revokedAt?: Prisma.SortOrder
   replacedByTokenId?: Prisma.SortOrder
+  replacementTokenEncrypted?: Prisma.SortOrder
+  replacementTokenExpiresAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -415,6 +457,8 @@ export type RefreshTokenMinOrderByAggregateInput = {
   expiresAt?: Prisma.SortOrder
   revokedAt?: Prisma.SortOrder
   replacedByTokenId?: Prisma.SortOrder
+  replacementTokenEncrypted?: Prisma.SortOrder
+  replacementTokenExpiresAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -515,6 +559,8 @@ export type RefreshTokenCreateWithoutUserInput = {
   tokenHash: string
   expiresAt: Date | string
   revokedAt?: Date | string | null
+  replacementTokenEncrypted?: string | null
+  replacementTokenExpiresAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   replacedBy?: Prisma.RefreshTokenCreateNestedOneWithoutReplacesInput
@@ -528,6 +574,8 @@ export type RefreshTokenUncheckedCreateWithoutUserInput = {
   expiresAt: Date | string
   revokedAt?: Date | string | null
   replacedByTokenId?: string | null
+  replacementTokenEncrypted?: string | null
+  replacementTokenExpiresAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   replaces?: Prisma.RefreshTokenUncheckedCreateNestedOneWithoutReplacedByInput
@@ -570,6 +618,8 @@ export type RefreshTokenScalarWhereInput = {
   expiresAt?: Prisma.DateTimeFilter<"RefreshToken"> | Date | string
   revokedAt?: Prisma.DateTimeNullableFilter<"RefreshToken"> | Date | string | null
   replacedByTokenId?: Prisma.UuidNullableFilter<"RefreshToken"> | string | null
+  replacementTokenEncrypted?: Prisma.StringNullableFilter<"RefreshToken"> | string | null
+  replacementTokenExpiresAt?: Prisma.DateTimeNullableFilter<"RefreshToken"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"RefreshToken"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"RefreshToken"> | Date | string
 }
@@ -580,6 +630,8 @@ export type RefreshTokenCreateWithoutReplacesInput = {
   tokenHash: string
   expiresAt: Date | string
   revokedAt?: Date | string | null
+  replacementTokenEncrypted?: string | null
+  replacementTokenExpiresAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   user: Prisma.UserCreateNestedOneWithoutRefreshTokensInput
@@ -594,6 +646,8 @@ export type RefreshTokenUncheckedCreateWithoutReplacesInput = {
   expiresAt: Date | string
   revokedAt?: Date | string | null
   replacedByTokenId?: string | null
+  replacementTokenEncrypted?: string | null
+  replacementTokenExpiresAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -609,6 +663,8 @@ export type RefreshTokenCreateWithoutReplacedByInput = {
   tokenHash: string
   expiresAt: Date | string
   revokedAt?: Date | string | null
+  replacementTokenEncrypted?: string | null
+  replacementTokenExpiresAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   user: Prisma.UserCreateNestedOneWithoutRefreshTokensInput
@@ -622,6 +678,8 @@ export type RefreshTokenUncheckedCreateWithoutReplacedByInput = {
   tokenHash: string
   expiresAt: Date | string
   revokedAt?: Date | string | null
+  replacementTokenEncrypted?: string | null
+  replacementTokenExpiresAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   replaces?: Prisma.RefreshTokenUncheckedCreateNestedOneWithoutReplacedByInput
@@ -649,6 +707,8 @@ export type RefreshTokenUpdateWithoutReplacesInput = {
   tokenHash?: Prisma.StringFieldUpdateOperationsInput | string
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  replacementTokenEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replacementTokenExpiresAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   user?: Prisma.UserUpdateOneRequiredWithoutRefreshTokensNestedInput
@@ -663,6 +723,8 @@ export type RefreshTokenUncheckedUpdateWithoutReplacesInput = {
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   replacedByTokenId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replacementTokenEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replacementTokenExpiresAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -684,6 +746,8 @@ export type RefreshTokenUpdateWithoutReplacedByInput = {
   tokenHash?: Prisma.StringFieldUpdateOperationsInput | string
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  replacementTokenEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replacementTokenExpiresAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   user?: Prisma.UserUpdateOneRequiredWithoutRefreshTokensNestedInput
@@ -697,6 +761,8 @@ export type RefreshTokenUncheckedUpdateWithoutReplacedByInput = {
   tokenHash?: Prisma.StringFieldUpdateOperationsInput | string
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  replacementTokenEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replacementTokenExpiresAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   replaces?: Prisma.RefreshTokenUncheckedUpdateOneWithoutReplacedByNestedInput
@@ -709,6 +775,8 @@ export type RefreshTokenCreateManyUserInput = {
   expiresAt: Date | string
   revokedAt?: Date | string | null
   replacedByTokenId?: string | null
+  replacementTokenEncrypted?: string | null
+  replacementTokenExpiresAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -719,6 +787,8 @@ export type RefreshTokenUpdateWithoutUserInput = {
   tokenHash?: Prisma.StringFieldUpdateOperationsInput | string
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  replacementTokenEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replacementTokenExpiresAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   replacedBy?: Prisma.RefreshTokenUpdateOneWithoutReplacesNestedInput
@@ -732,6 +802,8 @@ export type RefreshTokenUncheckedUpdateWithoutUserInput = {
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   replacedByTokenId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replacementTokenEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replacementTokenExpiresAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   replaces?: Prisma.RefreshTokenUncheckedUpdateOneWithoutReplacedByNestedInput
@@ -744,6 +816,8 @@ export type RefreshTokenUncheckedUpdateManyWithoutUserInput = {
   expiresAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   revokedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   replacedByTokenId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replacementTokenEncrypted?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replacementTokenExpiresAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -758,6 +832,8 @@ export type RefreshTokenSelect<ExtArgs extends runtime.Types.Extensions.Internal
   expiresAt?: boolean
   revokedAt?: boolean
   replacedByTokenId?: boolean
+  replacementTokenEncrypted?: boolean
+  replacementTokenExpiresAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
@@ -773,6 +849,8 @@ export type RefreshTokenSelectCreateManyAndReturn<ExtArgs extends runtime.Types.
   expiresAt?: boolean
   revokedAt?: boolean
   replacedByTokenId?: boolean
+  replacementTokenEncrypted?: boolean
+  replacementTokenExpiresAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
@@ -787,6 +865,8 @@ export type RefreshTokenSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.
   expiresAt?: boolean
   revokedAt?: boolean
   replacedByTokenId?: boolean
+  replacementTokenEncrypted?: boolean
+  replacementTokenExpiresAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
@@ -801,11 +881,13 @@ export type RefreshTokenSelectScalar = {
   expiresAt?: boolean
   revokedAt?: boolean
   replacedByTokenId?: boolean
+  replacementTokenEncrypted?: boolean
+  replacementTokenExpiresAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type RefreshTokenOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "familyId" | "tokenHash" | "expiresAt" | "revokedAt" | "replacedByTokenId" | "createdAt" | "updatedAt", ExtArgs["result"]["refreshToken"]>
+export type RefreshTokenOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "familyId" | "tokenHash" | "expiresAt" | "revokedAt" | "replacedByTokenId" | "replacementTokenEncrypted" | "replacementTokenExpiresAt" | "createdAt" | "updatedAt", ExtArgs["result"]["refreshToken"]>
 export type RefreshTokenInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
   replacedBy?: boolean | Prisma.RefreshToken$replacedByArgs<ExtArgs>
@@ -835,6 +917,8 @@ export type $RefreshTokenPayload<ExtArgs extends runtime.Types.Extensions.Intern
     expiresAt: Date
     revokedAt: Date | null
     replacedByTokenId: string | null
+    replacementTokenEncrypted: string | null
+    replacementTokenExpiresAt: Date | null
     createdAt: Date
     updatedAt: Date
   }, ExtArgs["result"]["refreshToken"]>
@@ -1270,6 +1354,8 @@ export interface RefreshTokenFieldRefs {
   readonly expiresAt: Prisma.FieldRef<"RefreshToken", 'DateTime'>
   readonly revokedAt: Prisma.FieldRef<"RefreshToken", 'DateTime'>
   readonly replacedByTokenId: Prisma.FieldRef<"RefreshToken", 'String'>
+  readonly replacementTokenEncrypted: Prisma.FieldRef<"RefreshToken", 'String'>
+  readonly replacementTokenExpiresAt: Prisma.FieldRef<"RefreshToken", 'DateTime'>
   readonly createdAt: Prisma.FieldRef<"RefreshToken", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"RefreshToken", 'DateTime'>
 }
