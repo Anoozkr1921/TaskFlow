@@ -25,7 +25,8 @@ export const JobStatus = {
   RETRYING: 'RETRYING',
   COMPLETED: 'COMPLETED',
   DEAD_LETTER: 'DEAD_LETTER',
-  CANCELLED: 'CANCELLED'
+  CANCELLED: 'CANCELLED',
+  FAILED: 'FAILED'
 } as const
 
 export type JobStatus = (typeof JobStatus)[keyof typeof JobStatus]

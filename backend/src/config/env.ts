@@ -14,7 +14,6 @@ const encryptionKeySchema = z
         (value) => Buffer.from(value, "hex").length === 32,
         "REFRESH_TOKEN_ENCRYPTION_KEY must decode to exactly 32 bytes"
     );
-
 const envSchema = z.object({
     NODE_ENV: z
         .enum(["development", "production", "test"])
@@ -36,7 +35,20 @@ const envSchema = z.object({
     REFRESH_TOKEN_ENCRYPTION_KEY: encryptionKeySchema,
 
     REDIS_URL: z.string().url(),
-});
+
+    JOB_LEASE_DURATION_MS: z.coerce.number().int().positive().default(30_000),
+
+    JOB_LEASE_RENEW_INTERVAL_MS: z.coerce.number().int().positive().default(10_000),
+})
+    .refine(
+        (values) =>
+            values.JOB_LEASE_RENEW_INTERVAL_MS <
+            values.JOB_LEASE_DURATION_MS,
+        {
+            message: "Lease renewal interval must be shorter than lease duration",
+            path: ["JOB_LEASE_RENEW_INTERVAL_MS"],
+        }
+    );
 
 const parsedEnv = envSchema.safeParse(process.env);
 

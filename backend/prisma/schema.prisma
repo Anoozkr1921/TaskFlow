@@ -25,6 +25,7 @@ enum JobStatus {
   COMPLETED
   DEAD_LETTER
   CANCELLED
+  FAILED
 }
 
 enum LogLevel {
@@ -113,11 +114,23 @@ model Job {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  cancelRequestedAt DateTime? @map("cancel_requested_at") @db.Timestamptz(6)
+  lockedBy          String?   @map("locked_by") @db.VarChar(100)
+  lockedUntil       DateTime? @map("locked_until") @db.Timestamptz(6)
+  nextRunAt         DateTime? @map("next_run_at") @db.Timestamptz(6)
+  lastAttemptAt     DateTime? @map("last_attempt_at") @db.Timestamptz(6)
+
+  executionGeneration Int @default(0) @map("execution_generation")
+  queueGeneration     Int @default(0) @map("queue_generation")
+
   // Common query patterns.
   @@index([userId, createdAt])
   @@index([status, createdAt])
   @@index([status, scheduledAt])
   @@index([queueName, status, priority])
+  // Scheduling and worker recovery.
+  @@index([status, nextRunAt])
+  @@index([status, lockedUntil])
   @@map("jobs")
 }
 
@@ -188,8 +201,8 @@ model OutboxEvent {
   lockedAt    DateTime? @map("locked_at") @db.Timestamptz(6)
   lockedBy    String?   @map("locked_by") @db.VarChar(100)
   publishedAt DateTime? @map("published_at") @db.Timestamptz(6)
-
-  lastError String? @map("last_error") @db.Text
+  lockedUntil DateTime? @map("locked_until") @db.Timestamptz(6)
+  lastError   String?   @map("last_error") @db.Text
 
   job Job @relation(fields: [jobId], references: [id], onDelete: Restrict)
 
@@ -198,6 +211,7 @@ model OutboxEvent {
 
   @@index([status, availableAt])
   @@index([jobId, createdAt])
+  @@index([status, lockedUntil])
   @@map("outbox_events")
 }
 

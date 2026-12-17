@@ -1,6 +1,6 @@
 
 /// <reference path="../../src/types/express.d.ts" />
-
+const AUTH_TEST_PREFIX = "integration-auth-";
 import { randomUUID } from "node:crypto";
 import {
     describe,
@@ -66,7 +66,7 @@ describe("Auth integration tests", () => {
     describe("POST /api/v1/auth/register", () => {
         it("should register a new user successfully", async () => {
             const rateLimitId = createRateLimitTestId();
-            const email = createTestEmail();
+            const email = createTestEmail(AUTH_TEST_PREFIX);
 
             const response = await request(app)
                 .post("/api/v1/auth/register")
@@ -85,7 +85,7 @@ describe("Auth integration tests", () => {
 
         it("should reject duplicate email registration", async () => {
             const rateLimitId = createRateLimitTestId();
-            const email = createTestEmail();
+            const email = createTestEmail(AUTH_TEST_PREFIX);
 
             const userData = {
                 name: "Duplicate User",
@@ -143,7 +143,7 @@ describe("Auth integration tests", () => {
     describe("POST /api/v1/auth/login", () => {
         it("should log in successfully and create a refresh-token session", async () => {
             const rateLimitId = createRateLimitTestId();
-            const email = createTestEmail();
+            const email = createTestEmail(AUTH_TEST_PREFIX);
             const password = "StrongPassword123!";
 
             await request(app)
@@ -190,7 +190,7 @@ describe("Auth integration tests", () => {
 
         it("should reject an incorrect password", async () => {
             const rateLimitId = createRateLimitTestId();
-            const email = createTestEmail();
+            const email = createTestEmail(AUTH_TEST_PREFIX);
 
             await request(app)
                 .post("/api/v1/auth/register")
@@ -220,7 +220,7 @@ describe("Auth integration tests", () => {
                 .post("/api/v1/auth/login")
                 .set("X-Test-Rate-Limit-ID", rateLimitId)
                 .send({
-                    email: createTestEmail(),
+                    email: createTestEmail(AUTH_TEST_PREFIX),
                     password: "StrongPassword123!",
                 });
 
@@ -231,7 +231,7 @@ describe("Auth integration tests", () => {
     describe("POST /api/v1/auth/refresh", () => {
         it("should rotate the refresh token successfully", async () => {
             const rateLimitId = createRateLimitTestId();
-            const email = createTestEmail();
+            const email = createTestEmail(AUTH_TEST_PREFIX);
             const password = "StrongPassword123!";
 
             await request(app)
@@ -287,7 +287,7 @@ describe("Auth integration tests", () => {
 
         it("should reject refresh-token recovery when the encrypted replacement token is tampered with", async () => {
             const rateLimitId = createRateLimitTestId();
-            const email = createTestEmail();
+            const email = createTestEmail(AUTH_TEST_PREFIX);
             const password = "StrongPassword123!";
 
             await request(app)
@@ -371,7 +371,7 @@ describe("Auth integration tests", () => {
 
         it("should return the same replacement token for concurrent refresh requests", async () => {
             const rateLimitId = createRateLimitTestId();
-            const email = createTestEmail();
+            const email = createTestEmail(AUTH_TEST_PREFIX);
             const password = "StrongPassword123!";
 
             await request(app)
@@ -450,7 +450,7 @@ describe("Auth integration tests", () => {
 
         it("should detect refresh-token reuse after the recovery window and revoke the entire token family", async () => {
             const rateLimitId = createRateLimitTestId();
-            const email = createTestEmail();
+            const email = createTestEmail(AUTH_TEST_PREFIX);
             const password = "StrongPassword123!";
 
             await request(app)
@@ -523,7 +523,7 @@ describe("Auth integration tests", () => {
     describe("POST /api/v1/auth/logout", () => {
         it("should revoke the current session and clear the refresh cookie", async () => {
             const rateLimitId = createRateLimitTestId();
-            const email = createTestEmail();
+            const email = createTestEmail(AUTH_TEST_PREFIX);
             const password = "StrongPassword123!";
 
             await request(app)
@@ -576,7 +576,7 @@ describe("Auth integration tests", () => {
 
         it("should reject refresh after logout", async () => {
             const rateLimitId = createRateLimitTestId();
-            const email = createTestEmail();
+            const email = createTestEmail(AUTH_TEST_PREFIX);
             const password = "StrongPassword123!";
 
             await request(app)
@@ -614,7 +614,7 @@ describe("Auth integration tests", () => {
         }, 30000);
         it("should not allow a concurrent refresh request to restore a logged-out session", async () => {
             const rateLimitId = createRateLimitTestId();
-            const email = createTestEmail();
+            const email = createTestEmail(AUTH_TEST_PREFIX);
             const password = "StrongPassword123!";
 
             await request(app)
@@ -698,7 +698,7 @@ describe("Auth integration tests", () => {
     describe("POST /api/v1/auth/logout-all", () => {
         it("should revoke all active sessions for the authenticated user", async () => {
             const rateLimitId = createRateLimitTestId();
-            const email = createTestEmail();
+            const email = createTestEmail(AUTH_TEST_PREFIX);
             const password = "StrongPassword123!";
 
             await request(app)
@@ -764,7 +764,7 @@ describe("Auth integration tests", () => {
 
         it("should reject refresh after logout-all", async () => {
             const rateLimitId = createRateLimitTestId();
-            const email = createTestEmail();
+            const email = createTestEmail(AUTH_TEST_PREFIX);
             const password = "StrongPassword123!";
 
             await request(app)
@@ -827,7 +827,7 @@ describe("Auth integration tests", () => {
 
         it("should not allow concurrent refresh to restore a session after logout-all", async () => {
             const rateLimitId = createRateLimitTestId();
-            const email = createTestEmail();
+            const email = createTestEmail(AUTH_TEST_PREFIX);
             const password = "StrongPassword123!";
 
             await request(app)

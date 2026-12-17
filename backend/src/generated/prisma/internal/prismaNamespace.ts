@@ -938,7 +938,14 @@ export const JobScalarFieldEnum = {
   result: 'result',
   lastError: 'lastError',
   createdAt: 'createdAt',
-  updatedAt: 'updatedAt'
+  updatedAt: 'updatedAt',
+  cancelRequestedAt: 'cancelRequestedAt',
+  lockedBy: 'lockedBy',
+  lockedUntil: 'lockedUntil',
+  nextRunAt: 'nextRunAt',
+  lastAttemptAt: 'lastAttemptAt',
+  executionGeneration: 'executionGeneration',
+  queueGeneration: 'queueGeneration'
 } as const
 
 export type JobScalarFieldEnum = (typeof JobScalarFieldEnum)[keyof typeof JobScalarFieldEnum]
@@ -982,6 +989,7 @@ export const OutboxEventScalarFieldEnum = {
   lockedAt: 'lockedAt',
   lockedBy: 'lockedBy',
   publishedAt: 'publishedAt',
+  lockedUntil: 'lockedUntil',
   lastError: 'lastError',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'

@@ -32,6 +32,8 @@ export type JobAvgAggregateOutputType = {
   maxAttempts: number | null
   timeoutMs: number | null
   progress: number | null
+  executionGeneration: number | null
+  queueGeneration: number | null
 }
 
 export type JobSumAggregateOutputType = {
@@ -40,6 +42,8 @@ export type JobSumAggregateOutputType = {
   maxAttempts: number | null
   timeoutMs: number | null
   progress: number | null
+  executionGeneration: number | null
+  queueGeneration: number | null
 }
 
 export type JobMinAggregateOutputType = {
@@ -59,6 +63,13 @@ export type JobMinAggregateOutputType = {
   lastError: string | null
   createdAt: Date | null
   updatedAt: Date | null
+  cancelRequestedAt: Date | null
+  lockedBy: string | null
+  lockedUntil: Date | null
+  nextRunAt: Date | null
+  lastAttemptAt: Date | null
+  executionGeneration: number | null
+  queueGeneration: number | null
 }
 
 export type JobMaxAggregateOutputType = {
@@ -78,6 +89,13 @@ export type JobMaxAggregateOutputType = {
   lastError: string | null
   createdAt: Date | null
   updatedAt: Date | null
+  cancelRequestedAt: Date | null
+  lockedBy: string | null
+  lockedUntil: Date | null
+  nextRunAt: Date | null
+  lastAttemptAt: Date | null
+  executionGeneration: number | null
+  queueGeneration: number | null
 }
 
 export type JobCountAggregateOutputType = {
@@ -99,6 +117,13 @@ export type JobCountAggregateOutputType = {
   lastError: number
   createdAt: number
   updatedAt: number
+  cancelRequestedAt: number
+  lockedBy: number
+  lockedUntil: number
+  nextRunAt: number
+  lastAttemptAt: number
+  executionGeneration: number
+  queueGeneration: number
   _all: number
 }
 
@@ -109,6 +134,8 @@ export type JobAvgAggregateInputType = {
   maxAttempts?: true
   timeoutMs?: true
   progress?: true
+  executionGeneration?: true
+  queueGeneration?: true
 }
 
 export type JobSumAggregateInputType = {
@@ -117,6 +144,8 @@ export type JobSumAggregateInputType = {
   maxAttempts?: true
   timeoutMs?: true
   progress?: true
+  executionGeneration?: true
+  queueGeneration?: true
 }
 
 export type JobMinAggregateInputType = {
@@ -136,6 +165,13 @@ export type JobMinAggregateInputType = {
   lastError?: true
   createdAt?: true
   updatedAt?: true
+  cancelRequestedAt?: true
+  lockedBy?: true
+  lockedUntil?: true
+  nextRunAt?: true
+  lastAttemptAt?: true
+  executionGeneration?: true
+  queueGeneration?: true
 }
 
 export type JobMaxAggregateInputType = {
@@ -155,6 +191,13 @@ export type JobMaxAggregateInputType = {
   lastError?: true
   createdAt?: true
   updatedAt?: true
+  cancelRequestedAt?: true
+  lockedBy?: true
+  lockedUntil?: true
+  nextRunAt?: true
+  lastAttemptAt?: true
+  executionGeneration?: true
+  queueGeneration?: true
 }
 
 export type JobCountAggregateInputType = {
@@ -176,6 +219,13 @@ export type JobCountAggregateInputType = {
   lastError?: true
   createdAt?: true
   updatedAt?: true
+  cancelRequestedAt?: true
+  lockedBy?: true
+  lockedUntil?: true
+  nextRunAt?: true
+  lastAttemptAt?: true
+  executionGeneration?: true
+  queueGeneration?: true
   _all?: true
 }
 
@@ -284,6 +334,13 @@ export type JobGroupByOutputType = {
   lastError: string | null
   createdAt: Date
   updatedAt: Date
+  cancelRequestedAt: Date | null
+  lockedBy: string | null
+  lockedUntil: Date | null
+  nextRunAt: Date | null
+  lastAttemptAt: Date | null
+  executionGeneration: number
+  queueGeneration: number
   _count: JobCountAggregateOutputType | null
   _avg: JobAvgAggregateOutputType | null
   _sum: JobSumAggregateOutputType | null
@@ -328,6 +385,13 @@ export type JobWhereInput = {
   lastError?: Prisma.StringNullableFilter<"Job"> | string | null
   createdAt?: Prisma.DateTimeFilter<"Job"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Job"> | Date | string
+  cancelRequestedAt?: Prisma.DateTimeNullableFilter<"Job"> | Date | string | null
+  lockedBy?: Prisma.StringNullableFilter<"Job"> | string | null
+  lockedUntil?: Prisma.DateTimeNullableFilter<"Job"> | Date | string | null
+  nextRunAt?: Prisma.DateTimeNullableFilter<"Job"> | Date | string | null
+  lastAttemptAt?: Prisma.DateTimeNullableFilter<"Job"> | Date | string | null
+  executionGeneration?: Prisma.IntFilter<"Job"> | number
+  queueGeneration?: Prisma.IntFilter<"Job"> | number
   user?: Prisma.XOR<Prisma.UserScalarRelationFilter, Prisma.UserWhereInput>
   logs?: Prisma.JobLogListRelationFilter
   idempotencyRecord?: Prisma.XOR<Prisma.IdempotencyRecordNullableScalarRelationFilter, Prisma.IdempotencyRecordWhereInput> | null
@@ -353,6 +417,13 @@ export type JobOrderByWithRelationInput = {
   lastError?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  cancelRequestedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  lockedBy?: Prisma.SortOrderInput | Prisma.SortOrder
+  lockedUntil?: Prisma.SortOrderInput | Prisma.SortOrder
+  nextRunAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  lastAttemptAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  executionGeneration?: Prisma.SortOrder
+  queueGeneration?: Prisma.SortOrder
   user?: Prisma.UserOrderByWithRelationInput
   logs?: Prisma.JobLogOrderByRelationAggregateInput
   idempotencyRecord?: Prisma.IdempotencyRecordOrderByWithRelationInput
@@ -381,6 +452,13 @@ export type JobWhereUniqueInput = Prisma.AtLeast<{
   lastError?: Prisma.StringNullableFilter<"Job"> | string | null
   createdAt?: Prisma.DateTimeFilter<"Job"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Job"> | Date | string
+  cancelRequestedAt?: Prisma.DateTimeNullableFilter<"Job"> | Date | string | null
+  lockedBy?: Prisma.StringNullableFilter<"Job"> | string | null
+  lockedUntil?: Prisma.DateTimeNullableFilter<"Job"> | Date | string | null
+  nextRunAt?: Prisma.DateTimeNullableFilter<"Job"> | Date | string | null
+  lastAttemptAt?: Prisma.DateTimeNullableFilter<"Job"> | Date | string | null
+  executionGeneration?: Prisma.IntFilter<"Job"> | number
+  queueGeneration?: Prisma.IntFilter<"Job"> | number
   user?: Prisma.XOR<Prisma.UserScalarRelationFilter, Prisma.UserWhereInput>
   logs?: Prisma.JobLogListRelationFilter
   idempotencyRecord?: Prisma.XOR<Prisma.IdempotencyRecordNullableScalarRelationFilter, Prisma.IdempotencyRecordWhereInput> | null
@@ -406,6 +484,13 @@ export type JobOrderByWithAggregationInput = {
   lastError?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  cancelRequestedAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  lockedBy?: Prisma.SortOrderInput | Prisma.SortOrder
+  lockedUntil?: Prisma.SortOrderInput | Prisma.SortOrder
+  nextRunAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  lastAttemptAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  executionGeneration?: Prisma.SortOrder
+  queueGeneration?: Prisma.SortOrder
   _count?: Prisma.JobCountOrderByAggregateInput
   _avg?: Prisma.JobAvgOrderByAggregateInput
   _max?: Prisma.JobMaxOrderByAggregateInput
@@ -435,6 +520,13 @@ export type JobScalarWhereWithAggregatesInput = {
   lastError?: Prisma.StringNullableWithAggregatesFilter<"Job"> | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"Job"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"Job"> | Date | string
+  cancelRequestedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"Job"> | Date | string | null
+  lockedBy?: Prisma.StringNullableWithAggregatesFilter<"Job"> | string | null
+  lockedUntil?: Prisma.DateTimeNullableWithAggregatesFilter<"Job"> | Date | string | null
+  nextRunAt?: Prisma.DateTimeNullableWithAggregatesFilter<"Job"> | Date | string | null
+  lastAttemptAt?: Prisma.DateTimeNullableWithAggregatesFilter<"Job"> | Date | string | null
+  executionGeneration?: Prisma.IntWithAggregatesFilter<"Job"> | number
+  queueGeneration?: Prisma.IntWithAggregatesFilter<"Job"> | number
 }
 
 export type JobCreateInput = {
@@ -455,6 +547,13 @@ export type JobCreateInput = {
   lastError?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  cancelRequestedAt?: Date | string | null
+  lockedBy?: string | null
+  lockedUntil?: Date | string | null
+  nextRunAt?: Date | string | null
+  lastAttemptAt?: Date | string | null
+  executionGeneration?: number
+  queueGeneration?: number
   user: Prisma.UserCreateNestedOneWithoutJobsInput
   logs?: Prisma.JobLogCreateNestedManyWithoutJobInput
   idempotencyRecord?: Prisma.IdempotencyRecordCreateNestedOneWithoutJobInput
@@ -480,6 +579,13 @@ export type JobUncheckedCreateInput = {
   lastError?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  cancelRequestedAt?: Date | string | null
+  lockedBy?: string | null
+  lockedUntil?: Date | string | null
+  nextRunAt?: Date | string | null
+  lastAttemptAt?: Date | string | null
+  executionGeneration?: number
+  queueGeneration?: number
   logs?: Prisma.JobLogUncheckedCreateNestedManyWithoutJobInput
   idempotencyRecord?: Prisma.IdempotencyRecordUncheckedCreateNestedOneWithoutJobInput
   outboxEvents?: Prisma.OutboxEventUncheckedCreateNestedManyWithoutJobInput
@@ -503,6 +609,13 @@ export type JobUpdateInput = {
   lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  cancelRequestedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lockedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastAttemptAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  executionGeneration?: Prisma.IntFieldUpdateOperationsInput | number
+  queueGeneration?: Prisma.IntFieldUpdateOperationsInput | number
   user?: Prisma.UserUpdateOneRequiredWithoutJobsNestedInput
   logs?: Prisma.JobLogUpdateManyWithoutJobNestedInput
   idempotencyRecord?: Prisma.IdempotencyRecordUpdateOneWithoutJobNestedInput
@@ -528,6 +641,13 @@ export type JobUncheckedUpdateInput = {
   lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  cancelRequestedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lockedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastAttemptAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  executionGeneration?: Prisma.IntFieldUpdateOperationsInput | number
+  queueGeneration?: Prisma.IntFieldUpdateOperationsInput | number
   logs?: Prisma.JobLogUncheckedUpdateManyWithoutJobNestedInput
   idempotencyRecord?: Prisma.IdempotencyRecordUncheckedUpdateOneWithoutJobNestedInput
   outboxEvents?: Prisma.OutboxEventUncheckedUpdateManyWithoutJobNestedInput
@@ -552,6 +672,13 @@ export type JobCreateManyInput = {
   lastError?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  cancelRequestedAt?: Date | string | null
+  lockedBy?: string | null
+  lockedUntil?: Date | string | null
+  nextRunAt?: Date | string | null
+  lastAttemptAt?: Date | string | null
+  executionGeneration?: number
+  queueGeneration?: number
 }
 
 export type JobUpdateManyMutationInput = {
@@ -572,6 +699,13 @@ export type JobUpdateManyMutationInput = {
   lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  cancelRequestedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lockedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastAttemptAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  executionGeneration?: Prisma.IntFieldUpdateOperationsInput | number
+  queueGeneration?: Prisma.IntFieldUpdateOperationsInput | number
 }
 
 export type JobUncheckedUpdateManyInput = {
@@ -593,6 +727,13 @@ export type JobUncheckedUpdateManyInput = {
   lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  cancelRequestedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lockedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastAttemptAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  executionGeneration?: Prisma.IntFieldUpdateOperationsInput | number
+  queueGeneration?: Prisma.IntFieldUpdateOperationsInput | number
 }
 
 export type JobListRelationFilter = {
@@ -624,6 +765,13 @@ export type JobCountOrderByAggregateInput = {
   lastError?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  cancelRequestedAt?: Prisma.SortOrder
+  lockedBy?: Prisma.SortOrder
+  lockedUntil?: Prisma.SortOrder
+  nextRunAt?: Prisma.SortOrder
+  lastAttemptAt?: Prisma.SortOrder
+  executionGeneration?: Prisma.SortOrder
+  queueGeneration?: Prisma.SortOrder
 }
 
 export type JobAvgOrderByAggregateInput = {
@@ -632,6 +780,8 @@ export type JobAvgOrderByAggregateInput = {
   maxAttempts?: Prisma.SortOrder
   timeoutMs?: Prisma.SortOrder
   progress?: Prisma.SortOrder
+  executionGeneration?: Prisma.SortOrder
+  queueGeneration?: Prisma.SortOrder
 }
 
 export type JobMaxOrderByAggregateInput = {
@@ -651,6 +801,13 @@ export type JobMaxOrderByAggregateInput = {
   lastError?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  cancelRequestedAt?: Prisma.SortOrder
+  lockedBy?: Prisma.SortOrder
+  lockedUntil?: Prisma.SortOrder
+  nextRunAt?: Prisma.SortOrder
+  lastAttemptAt?: Prisma.SortOrder
+  executionGeneration?: Prisma.SortOrder
+  queueGeneration?: Prisma.SortOrder
 }
 
 export type JobMinOrderByAggregateInput = {
@@ -670,6 +827,13 @@ export type JobMinOrderByAggregateInput = {
   lastError?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
+  cancelRequestedAt?: Prisma.SortOrder
+  lockedBy?: Prisma.SortOrder
+  lockedUntil?: Prisma.SortOrder
+  nextRunAt?: Prisma.SortOrder
+  lastAttemptAt?: Prisma.SortOrder
+  executionGeneration?: Prisma.SortOrder
+  queueGeneration?: Prisma.SortOrder
 }
 
 export type JobSumOrderByAggregateInput = {
@@ -678,6 +842,8 @@ export type JobSumOrderByAggregateInput = {
   maxAttempts?: Prisma.SortOrder
   timeoutMs?: Prisma.SortOrder
   progress?: Prisma.SortOrder
+  executionGeneration?: Prisma.SortOrder
+  queueGeneration?: Prisma.SortOrder
 }
 
 export type JobScalarRelationFilter = {
@@ -803,6 +969,13 @@ export type JobCreateWithoutUserInput = {
   lastError?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  cancelRequestedAt?: Date | string | null
+  lockedBy?: string | null
+  lockedUntil?: Date | string | null
+  nextRunAt?: Date | string | null
+  lastAttemptAt?: Date | string | null
+  executionGeneration?: number
+  queueGeneration?: number
   logs?: Prisma.JobLogCreateNestedManyWithoutJobInput
   idempotencyRecord?: Prisma.IdempotencyRecordCreateNestedOneWithoutJobInput
   outboxEvents?: Prisma.OutboxEventCreateNestedManyWithoutJobInput
@@ -826,6 +999,13 @@ export type JobUncheckedCreateWithoutUserInput = {
   lastError?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  cancelRequestedAt?: Date | string | null
+  lockedBy?: string | null
+  lockedUntil?: Date | string | null
+  nextRunAt?: Date | string | null
+  lastAttemptAt?: Date | string | null
+  executionGeneration?: number
+  queueGeneration?: number
   logs?: Prisma.JobLogUncheckedCreateNestedManyWithoutJobInput
   idempotencyRecord?: Prisma.IdempotencyRecordUncheckedCreateNestedOneWithoutJobInput
   outboxEvents?: Prisma.OutboxEventUncheckedCreateNestedManyWithoutJobInput
@@ -879,6 +1059,13 @@ export type JobScalarWhereInput = {
   lastError?: Prisma.StringNullableFilter<"Job"> | string | null
   createdAt?: Prisma.DateTimeFilter<"Job"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Job"> | Date | string
+  cancelRequestedAt?: Prisma.DateTimeNullableFilter<"Job"> | Date | string | null
+  lockedBy?: Prisma.StringNullableFilter<"Job"> | string | null
+  lockedUntil?: Prisma.DateTimeNullableFilter<"Job"> | Date | string | null
+  nextRunAt?: Prisma.DateTimeNullableFilter<"Job"> | Date | string | null
+  lastAttemptAt?: Prisma.DateTimeNullableFilter<"Job"> | Date | string | null
+  executionGeneration?: Prisma.IntFilter<"Job"> | number
+  queueGeneration?: Prisma.IntFilter<"Job"> | number
 }
 
 export type JobCreateWithoutLogsInput = {
@@ -899,6 +1086,13 @@ export type JobCreateWithoutLogsInput = {
   lastError?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  cancelRequestedAt?: Date | string | null
+  lockedBy?: string | null
+  lockedUntil?: Date | string | null
+  nextRunAt?: Date | string | null
+  lastAttemptAt?: Date | string | null
+  executionGeneration?: number
+  queueGeneration?: number
   user: Prisma.UserCreateNestedOneWithoutJobsInput
   idempotencyRecord?: Prisma.IdempotencyRecordCreateNestedOneWithoutJobInput
   outboxEvents?: Prisma.OutboxEventCreateNestedManyWithoutJobInput
@@ -923,6 +1117,13 @@ export type JobUncheckedCreateWithoutLogsInput = {
   lastError?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  cancelRequestedAt?: Date | string | null
+  lockedBy?: string | null
+  lockedUntil?: Date | string | null
+  nextRunAt?: Date | string | null
+  lastAttemptAt?: Date | string | null
+  executionGeneration?: number
+  queueGeneration?: number
   idempotencyRecord?: Prisma.IdempotencyRecordUncheckedCreateNestedOneWithoutJobInput
   outboxEvents?: Prisma.OutboxEventUncheckedCreateNestedManyWithoutJobInput
 }
@@ -961,6 +1162,13 @@ export type JobUpdateWithoutLogsInput = {
   lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  cancelRequestedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lockedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastAttemptAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  executionGeneration?: Prisma.IntFieldUpdateOperationsInput | number
+  queueGeneration?: Prisma.IntFieldUpdateOperationsInput | number
   user?: Prisma.UserUpdateOneRequiredWithoutJobsNestedInput
   idempotencyRecord?: Prisma.IdempotencyRecordUpdateOneWithoutJobNestedInput
   outboxEvents?: Prisma.OutboxEventUpdateManyWithoutJobNestedInput
@@ -985,6 +1193,13 @@ export type JobUncheckedUpdateWithoutLogsInput = {
   lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  cancelRequestedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lockedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastAttemptAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  executionGeneration?: Prisma.IntFieldUpdateOperationsInput | number
+  queueGeneration?: Prisma.IntFieldUpdateOperationsInput | number
   idempotencyRecord?: Prisma.IdempotencyRecordUncheckedUpdateOneWithoutJobNestedInput
   outboxEvents?: Prisma.OutboxEventUncheckedUpdateManyWithoutJobNestedInput
 }
@@ -1007,6 +1222,13 @@ export type JobCreateWithoutIdempotencyRecordInput = {
   lastError?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  cancelRequestedAt?: Date | string | null
+  lockedBy?: string | null
+  lockedUntil?: Date | string | null
+  nextRunAt?: Date | string | null
+  lastAttemptAt?: Date | string | null
+  executionGeneration?: number
+  queueGeneration?: number
   user: Prisma.UserCreateNestedOneWithoutJobsInput
   logs?: Prisma.JobLogCreateNestedManyWithoutJobInput
   outboxEvents?: Prisma.OutboxEventCreateNestedManyWithoutJobInput
@@ -1031,6 +1253,13 @@ export type JobUncheckedCreateWithoutIdempotencyRecordInput = {
   lastError?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  cancelRequestedAt?: Date | string | null
+  lockedBy?: string | null
+  lockedUntil?: Date | string | null
+  nextRunAt?: Date | string | null
+  lastAttemptAt?: Date | string | null
+  executionGeneration?: number
+  queueGeneration?: number
   logs?: Prisma.JobLogUncheckedCreateNestedManyWithoutJobInput
   outboxEvents?: Prisma.OutboxEventUncheckedCreateNestedManyWithoutJobInput
 }
@@ -1069,6 +1298,13 @@ export type JobUpdateWithoutIdempotencyRecordInput = {
   lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  cancelRequestedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lockedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastAttemptAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  executionGeneration?: Prisma.IntFieldUpdateOperationsInput | number
+  queueGeneration?: Prisma.IntFieldUpdateOperationsInput | number
   user?: Prisma.UserUpdateOneRequiredWithoutJobsNestedInput
   logs?: Prisma.JobLogUpdateManyWithoutJobNestedInput
   outboxEvents?: Prisma.OutboxEventUpdateManyWithoutJobNestedInput
@@ -1093,6 +1329,13 @@ export type JobUncheckedUpdateWithoutIdempotencyRecordInput = {
   lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  cancelRequestedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lockedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastAttemptAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  executionGeneration?: Prisma.IntFieldUpdateOperationsInput | number
+  queueGeneration?: Prisma.IntFieldUpdateOperationsInput | number
   logs?: Prisma.JobLogUncheckedUpdateManyWithoutJobNestedInput
   outboxEvents?: Prisma.OutboxEventUncheckedUpdateManyWithoutJobNestedInput
 }
@@ -1115,6 +1358,13 @@ export type JobCreateWithoutOutboxEventsInput = {
   lastError?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  cancelRequestedAt?: Date | string | null
+  lockedBy?: string | null
+  lockedUntil?: Date | string | null
+  nextRunAt?: Date | string | null
+  lastAttemptAt?: Date | string | null
+  executionGeneration?: number
+  queueGeneration?: number
   user: Prisma.UserCreateNestedOneWithoutJobsInput
   logs?: Prisma.JobLogCreateNestedManyWithoutJobInput
   idempotencyRecord?: Prisma.IdempotencyRecordCreateNestedOneWithoutJobInput
@@ -1139,6 +1389,13 @@ export type JobUncheckedCreateWithoutOutboxEventsInput = {
   lastError?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  cancelRequestedAt?: Date | string | null
+  lockedBy?: string | null
+  lockedUntil?: Date | string | null
+  nextRunAt?: Date | string | null
+  lastAttemptAt?: Date | string | null
+  executionGeneration?: number
+  queueGeneration?: number
   logs?: Prisma.JobLogUncheckedCreateNestedManyWithoutJobInput
   idempotencyRecord?: Prisma.IdempotencyRecordUncheckedCreateNestedOneWithoutJobInput
 }
@@ -1177,6 +1434,13 @@ export type JobUpdateWithoutOutboxEventsInput = {
   lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  cancelRequestedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lockedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastAttemptAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  executionGeneration?: Prisma.IntFieldUpdateOperationsInput | number
+  queueGeneration?: Prisma.IntFieldUpdateOperationsInput | number
   user?: Prisma.UserUpdateOneRequiredWithoutJobsNestedInput
   logs?: Prisma.JobLogUpdateManyWithoutJobNestedInput
   idempotencyRecord?: Prisma.IdempotencyRecordUpdateOneWithoutJobNestedInput
@@ -1201,6 +1465,13 @@ export type JobUncheckedUpdateWithoutOutboxEventsInput = {
   lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  cancelRequestedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lockedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastAttemptAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  executionGeneration?: Prisma.IntFieldUpdateOperationsInput | number
+  queueGeneration?: Prisma.IntFieldUpdateOperationsInput | number
   logs?: Prisma.JobLogUncheckedUpdateManyWithoutJobNestedInput
   idempotencyRecord?: Prisma.IdempotencyRecordUncheckedUpdateOneWithoutJobNestedInput
 }
@@ -1223,6 +1494,13 @@ export type JobCreateManyUserInput = {
   lastError?: string | null
   createdAt?: Date | string
   updatedAt?: Date | string
+  cancelRequestedAt?: Date | string | null
+  lockedBy?: string | null
+  lockedUntil?: Date | string | null
+  nextRunAt?: Date | string | null
+  lastAttemptAt?: Date | string | null
+  executionGeneration?: number
+  queueGeneration?: number
 }
 
 export type JobUpdateWithoutUserInput = {
@@ -1243,6 +1521,13 @@ export type JobUpdateWithoutUserInput = {
   lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  cancelRequestedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lockedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastAttemptAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  executionGeneration?: Prisma.IntFieldUpdateOperationsInput | number
+  queueGeneration?: Prisma.IntFieldUpdateOperationsInput | number
   logs?: Prisma.JobLogUpdateManyWithoutJobNestedInput
   idempotencyRecord?: Prisma.IdempotencyRecordUpdateOneWithoutJobNestedInput
   outboxEvents?: Prisma.OutboxEventUpdateManyWithoutJobNestedInput
@@ -1266,6 +1551,13 @@ export type JobUncheckedUpdateWithoutUserInput = {
   lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  cancelRequestedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lockedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastAttemptAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  executionGeneration?: Prisma.IntFieldUpdateOperationsInput | number
+  queueGeneration?: Prisma.IntFieldUpdateOperationsInput | number
   logs?: Prisma.JobLogUncheckedUpdateManyWithoutJobNestedInput
   idempotencyRecord?: Prisma.IdempotencyRecordUncheckedUpdateOneWithoutJobNestedInput
   outboxEvents?: Prisma.OutboxEventUncheckedUpdateManyWithoutJobNestedInput
@@ -1289,6 +1581,13 @@ export type JobUncheckedUpdateManyWithoutUserInput = {
   lastError?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  cancelRequestedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lockedBy?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lockedUntil?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  nextRunAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  lastAttemptAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  executionGeneration?: Prisma.IntFieldUpdateOperationsInput | number
+  queueGeneration?: Prisma.IntFieldUpdateOperationsInput | number
 }
 
 
@@ -1350,6 +1649,13 @@ export type JobSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = ru
   lastError?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  cancelRequestedAt?: boolean
+  lockedBy?: boolean
+  lockedUntil?: boolean
+  nextRunAt?: boolean
+  lastAttemptAt?: boolean
+  executionGeneration?: boolean
+  queueGeneration?: boolean
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
   logs?: boolean | Prisma.Job$logsArgs<ExtArgs>
   idempotencyRecord?: boolean | Prisma.Job$idempotencyRecordArgs<ExtArgs>
@@ -1376,6 +1682,13 @@ export type JobSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extension
   lastError?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  cancelRequestedAt?: boolean
+  lockedBy?: boolean
+  lockedUntil?: boolean
+  nextRunAt?: boolean
+  lastAttemptAt?: boolean
+  executionGeneration?: boolean
+  queueGeneration?: boolean
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["job"]>
 
@@ -1398,6 +1711,13 @@ export type JobSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extension
   lastError?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  cancelRequestedAt?: boolean
+  lockedBy?: boolean
+  lockedUntil?: boolean
+  nextRunAt?: boolean
+  lastAttemptAt?: boolean
+  executionGeneration?: boolean
+  queueGeneration?: boolean
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["job"]>
 
@@ -1420,9 +1740,16 @@ export type JobSelectScalar = {
   lastError?: boolean
   createdAt?: boolean
   updatedAt?: boolean
+  cancelRequestedAt?: boolean
+  lockedBy?: boolean
+  lockedUntil?: boolean
+  nextRunAt?: boolean
+  lastAttemptAt?: boolean
+  executionGeneration?: boolean
+  queueGeneration?: boolean
 }
 
-export type JobOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "type" | "queueName" | "payload" | "status" | "priority" | "attempts" | "maxAttempts" | "timeoutMs" | "scheduledAt" | "startedAt" | "finishedAt" | "progress" | "result" | "lastError" | "createdAt" | "updatedAt", ExtArgs["result"]["job"]>
+export type JobOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "type" | "queueName" | "payload" | "status" | "priority" | "attempts" | "maxAttempts" | "timeoutMs" | "scheduledAt" | "startedAt" | "finishedAt" | "progress" | "result" | "lastError" | "createdAt" | "updatedAt" | "cancelRequestedAt" | "lockedBy" | "lockedUntil" | "nextRunAt" | "lastAttemptAt" | "executionGeneration" | "queueGeneration", ExtArgs["result"]["job"]>
 export type JobInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
   logs?: boolean | Prisma.Job$logsArgs<ExtArgs>
@@ -1464,6 +1791,13 @@ export type $JobPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = 
     lastError: string | null
     createdAt: Date
     updatedAt: Date
+    cancelRequestedAt: Date | null
+    lockedBy: string | null
+    lockedUntil: Date | null
+    nextRunAt: Date | null
+    lastAttemptAt: Date | null
+    executionGeneration: number
+    queueGeneration: number
   }, ExtArgs["result"]["job"]>
   composites: {}
 }
@@ -1909,6 +2243,13 @@ export interface JobFieldRefs {
   readonly lastError: Prisma.FieldRef<"Job", 'String'>
   readonly createdAt: Prisma.FieldRef<"Job", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"Job", 'DateTime'>
+  readonly cancelRequestedAt: Prisma.FieldRef<"Job", 'DateTime'>
+  readonly lockedBy: Prisma.FieldRef<"Job", 'String'>
+  readonly lockedUntil: Prisma.FieldRef<"Job", 'DateTime'>
+  readonly nextRunAt: Prisma.FieldRef<"Job", 'DateTime'>
+  readonly lastAttemptAt: Prisma.FieldRef<"Job", 'DateTime'>
+  readonly executionGeneration: Prisma.FieldRef<"Job", 'Int'>
+  readonly queueGeneration: Prisma.FieldRef<"Job", 'Int'>
 }
     
 
