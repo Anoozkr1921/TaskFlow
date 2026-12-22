@@ -16,10 +16,20 @@ export interface DueRetryJob {
 
 export interface ScheduleDueJobsResult {
     processedCount: number;
+    cancelledCount: number;
     jobIds: string[];
 }
 export interface SchedulerRunResult {
     scheduledJobs: ScheduleDueJobsResult;
     retriedJobs: ScheduleDueJobsResult;
+    recoveredJobs: RecoverExpiredLeasesResult;
     totalProcessed: number;
+}
+
+export interface RecoverExpiredLeasesResult {
+    processedCount: number;
+    retriedCount: number;
+    deadLetteredCount: number;
+    cancelledCount: number;
+    jobIds: string[];
 }

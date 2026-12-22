@@ -1,12 +1,15 @@
 
-import { randomUUID } from "node:crypto";
+import { randomUUID } from "crypto";
 import {
     afterAll,
     beforeAll,
     describe,
     expect,
     it,
+    jest,
 } from "@jest/globals";
+
+import { schedulerRepository } from "../../src/modules/scheduler/scheduler.repository.js";
 
 import { prisma } from "../../src/config/database.js";
 import { JobStatus } from "../../src/generated/prisma/enums.js";
@@ -15,6 +18,8 @@ import {
     cleanupTestDatabase,
     createTestEmail,
 } from "../helpers/test-db.js";
+
+jest.setTimeout(30_000);
 
 const JOB_TEST_PREFIX = "integration-jobs-";
 
@@ -43,7 +48,7 @@ describe("Job Repository Integration Tests", () => {
         }
     }, 30_000);
 
-    const createQueuedJob = async () => {
+    const createQueuedJob = async (queueGeneration = 1) => {
         return prisma.job.create({
             data: {
                 userId,
@@ -53,89 +58,36 @@ describe("Job Repository Integration Tests", () => {
                 },
                 status: JobStatus.QUEUED,
                 maxAttempts: 3,
+                queueGeneration,
             },
         });
     };
 
-    describe("claimJob()", () => {
-        it("should atomically claim a queued job", async () => {
+    const startJobForTest = (
+        job: { id: string; queueGeneration: number },
+        workerId: string,
+    ) => {
+        return jobRepository.claimAndStartExecution({
+            jobId: job.id,
+            workerId,
+            queueGeneration: job.queueGeneration,
+        });
+    };
+
+    describe("claimAndStartExecution()", () => {
+        it("should atomically claim and start a queued job", async () => {
             const job = await createQueuedJob();
             const workerId = `worker-${randomUUID()}`;
 
-            const claimedJob = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId,
-            });
-
-            expect(claimedJob).not.toBeNull();
-
-            expect(claimedJob).toMatchObject({
-                jobId: job.id,
-                workerId,
-                type: "TEST_JOB",
-                queueName: "default",
-                attempts: 0,
-                maxAttempts: 3,
-                executionGeneration: 1,
-            });
-
-            expect(claimedJob!.leaseExpiresAt.getTime()).toBeGreaterThan(
-                Date.now(),
-            );
-
-            const updatedJob = await prisma.job.findUniqueOrThrow({
-                where: { id: job.id },
-            });
-
-            expect(updatedJob.lockedBy).toBe(workerId);
-            expect(updatedJob.executionGeneration).toBe(1);
-            expect(updatedJob.attempts).toBe(0);
-            expect(updatedJob.status).toBe(JobStatus.QUEUED);
-        });
-
-        it("should not allow a second worker to claim an already claimed job", async () => {
-            const job = await createQueuedJob();
-
-            const firstClaim = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId: "worker-one",
-            });
-
-            const secondClaim = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId: "worker-two",
-            });
-
-            expect(firstClaim).not.toBeNull();
-            expect(secondClaim).toBeNull();
-        });
-    });
-
-    describe("startExecution()", () => {
-        it("should successfully start a claimed job", async () => {
-            const job = await createQueuedJob();
-            const workerId = `worker-${randomUUID()}`;
-
-            // Step 1: Claim the job.
-            const claimedJob = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId,
-            });
-
-            expect(claimedJob).not.toBeNull();
-
-            // Step 2: Start execution using the claim details.
-            const startedJob = await jobRepository.startExecution({
-                jobId: claimedJob!.jobId,
-                workerId: claimedJob!.workerId,
-                executionGeneration: claimedJob!.executionGeneration,
-            });
+            const startedJob = await startJobForTest(job, workerId);
 
             expect(startedJob).not.toBeNull();
 
             expect(startedJob).toMatchObject({
                 jobId: job.id,
                 workerId,
+                type: "TEST_JOB",
+                queueName: "default",
                 attempts: 1,
                 maxAttempts: 3,
                 executionGeneration: 1,
@@ -144,7 +96,6 @@ describe("Job Repository Integration Tests", () => {
             expect(startedJob!.startedAt).toBeInstanceOf(Date);
             expect(startedJob!.lastAttemptAt).toBeInstanceOf(Date);
 
-            // Step 3: Verify the persisted database state.
             const updatedJob = await prisma.job.findUniqueOrThrow({
                 where: { id: job.id },
             });
@@ -152,115 +103,9 @@ describe("Job Repository Integration Tests", () => {
             expect(updatedJob.status).toBe(JobStatus.PROCESSING);
             expect(updatedJob.attempts).toBe(1);
             expect(updatedJob.lockedBy).toBe(workerId);
+            expect(updatedJob.executionGeneration).toBe(1);
             expect(updatedJob.startedAt).not.toBeNull();
             expect(updatedJob.lastAttemptAt).not.toBeNull();
-
-            // Step 4: Verify the execution-start log.
-            const jobLog = await prisma.jobLog.findFirst({
-                where: {
-                    jobId: job.id,
-                    event: "JOB_EXECUTION_STARTED",
-                },
-            });
-
-            expect(jobLog).not.toBeNull();
-        });
-
-        it("should reject execution from a different worker", async () => {
-            const job = await createQueuedJob();
-
-            const claimedJob = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId: "worker-one",
-            });
-
-            expect(claimedJob).not.toBeNull();
-
-            const startedJob = await jobRepository.startExecution({
-                jobId: job.id,
-                workerId: "worker-two",
-                executionGeneration: claimedJob!.executionGeneration,
-            });
-
-            expect(startedJob).toBeNull();
-
-            const updatedJob = await prisma.job.findUniqueOrThrow({
-                where: { id: job.id },
-            });
-
-            expect(updatedJob.status).toBe(JobStatus.QUEUED);
-            expect(updatedJob.attempts).toBe(0);
-
-            const logs = await prisma.jobLog.findMany({
-                where: {
-                    jobId: job.id,
-                    event: "JOB_EXECUTION_STARTED",
-                },
-            });
-
-            expect(logs).toHaveLength(0);
-        });
-
-        it("should reject execution with a stale generation", async () => {
-            const job = await createQueuedJob();
-
-            const claimedJob = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId: "worker-one",
-            });
-
-            expect(claimedJob).not.toBeNull();
-
-            const startedJob = await jobRepository.startExecution({
-                jobId: job.id,
-                workerId: "worker-one",
-                executionGeneration:
-                    claimedJob!.executionGeneration + 1,
-            });
-
-            expect(startedJob).toBeNull();
-
-            const updatedJob = await prisma.job.findUniqueOrThrow({
-                where: { id: job.id },
-            });
-
-            expect(updatedJob.status).toBe(JobStatus.QUEUED);
-            expect(updatedJob.attempts).toBe(0);
-        });
-
-        it("should reject a duplicate execution start", async () => {
-            const job = await createQueuedJob();
-            const workerId = `worker-${randomUUID()}`;
-
-            const claimedJob = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId,
-            });
-
-            expect(claimedJob).not.toBeNull();
-
-            const firstStart = await jobRepository.startExecution({
-                jobId: job.id,
-                workerId,
-                executionGeneration: claimedJob!.executionGeneration,
-            });
-
-            expect(firstStart).not.toBeNull();
-
-            const secondStart = await jobRepository.startExecution({
-                jobId: job.id,
-                workerId,
-                executionGeneration: claimedJob!.executionGeneration,
-            });
-
-            expect(secondStart).toBeNull();
-
-            const updatedJob = await prisma.job.findUniqueOrThrow({
-                where: { id: job.id },
-            });
-
-            expect(updatedJob.status).toBe(JobStatus.PROCESSING);
-            expect(updatedJob.attempts).toBe(1);
 
             const logs = await prisma.jobLog.findMany({
                 where: {
@@ -270,30 +115,40 @@ describe("Job Repository Integration Tests", () => {
             });
 
             expect(logs).toHaveLength(1);
-        }, 30_000);
+        });
 
-        it("should reject execution when the lease has expired", async () => {
+        it("should reject a duplicate claim", async () => {
             const job = await createQueuedJob();
-            const workerId = `worker-${randomUUID()}`;
 
-            const claimedJob = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId,
+            const firstStart = await startJobForTest(
+                job,
+                "worker-one",
+            );
+
+            const secondStart = await startJobForTest(
+                job,
+                "worker-two",
+            );
+
+            expect(firstStart).not.toBeNull();
+            expect(secondStart).toBeNull();
+
+            const updatedJob = await prisma.job.findUniqueOrThrow({
+                where: { id: job.id },
             });
 
-            expect(claimedJob).not.toBeNull();
+            expect(updatedJob.status).toBe(JobStatus.PROCESSING);
+            expect(updatedJob.attempts).toBe(1);
+            expect(updatedJob.lockedBy).toBe("worker-one");
+        });
 
-            // Expire the lease using the database clock.
-            await prisma.$executeRaw`
-                UPDATE jobs
-                SET locked_until = clock_timestamp() - INTERVAL '1 second'
-                WHERE id = ${job.id}::uuid
-            `;
+        it("should reject a stale queue generation", async () => {
+            const job = await createQueuedJob(2);
 
-            const startedJob = await jobRepository.startExecution({
+            const startedJob = await jobRepository.claimAndStartExecution({
                 jobId: job.id,
-                workerId,
-                executionGeneration: claimedJob!.executionGeneration,
+                workerId: "worker-one",
+                queueGeneration: 1,
             });
 
             expect(startedJob).toBeNull();
@@ -303,17 +158,97 @@ describe("Job Repository Integration Tests", () => {
             });
 
             expect(updatedJob.status).toBe(JobStatus.QUEUED);
+            expect(updatedJob.queueGeneration).toBe(2);
+            expect(updatedJob.executionGeneration).toBe(0);
             expect(updatedJob.attempts).toBe(0);
+            expect(updatedJob.lockedBy).toBeNull();
+        });
 
-            const logs = await prisma.jobLog.findMany({
+        it("should reject execution when maximum attempts are exhausted", async () => {
+            const job = await prisma.job.create({
+                data: {
+                    userId,
+                    type: "TEST_JOB",
+                    payload: { message: "Exhausted attempts test" },
+                    status: JobStatus.QUEUED,
+                    maxAttempts: 1,
+                    attempts: 1,
+                },
+            });
+
+            const startedJob = await startJobForTest(
+                job,
+                "worker-one",
+            );
+
+            expect(startedJob).toBeNull();
+
+            const updatedJob = await prisma.job.findUniqueOrThrow({
+                where: { id: job.id },
+            });
+
+            expect(updatedJob.status).toBe(JobStatus.QUEUED);
+            expect(updatedJob.attempts).toBe(1);
+        });
+
+        it("should roll back the claim and execution when logging fails", async () => {
+            const job = await createQueuedJob();
+            const workerId = `worker-${randomUUID()}`;
+
+            await prisma.$executeRawUnsafe(`
+                CREATE OR REPLACE FUNCTION test_reject_execution_start_log()
+                RETURNS trigger AS $$
+                BEGIN
+                    IF NEW.event = 'JOB_EXECUTION_STARTED' THEN
+                        RAISE EXCEPTION 'Intentional execution log failure';
+                    END IF;
+
+                    RETURN NEW;
+                END;
+                $$ LANGUAGE plpgsql;
+            `);
+
+            await prisma.$executeRawUnsafe(`
+                CREATE TRIGGER test_reject_execution_start_log_trigger
+                BEFORE INSERT ON job_logs
+                FOR EACH ROW
+                EXECUTE FUNCTION test_reject_execution_start_log();
+            `);
+
+            try {
+                await expect(
+                    startJobForTest(job, workerId),
+                ).rejects.toThrow();
+            } finally {
+                await prisma.$executeRawUnsafe(`
+                    DROP TRIGGER IF EXISTS test_reject_execution_start_log_trigger
+                    ON job_logs;
+                `);
+
+                await prisma.$executeRawUnsafe(`
+                    DROP FUNCTION IF EXISTS test_reject_execution_start_log();
+                `);
+            }
+
+            const persistedJob = await prisma.job.findUniqueOrThrow({
+                where: { id: job.id },
+            });
+
+            expect(persistedJob.status).toBe(JobStatus.QUEUED);
+            expect(persistedJob.attempts).toBe(0);
+            expect(persistedJob.executionGeneration).toBe(0);
+            expect(persistedJob.lockedBy).toBeNull();
+            expect(persistedJob.lockedUntil).toBeNull();
+
+            const logs = await prisma.jobLog.count({
                 where: {
                     jobId: job.id,
                     event: "JOB_EXECUTION_STARTED",
                 },
             });
 
-            expect(logs).toHaveLength(0);
-        });
+            expect(logs).toBe(0);
+        }, 60_000);
     });
 
     describe("renewLease()", () => {
@@ -321,28 +256,13 @@ describe("Job Repository Integration Tests", () => {
             const job = await createQueuedJob();
             const workerId = `worker-${randomUUID()}`;
 
-            // Claim the job.
-            const claimedJob = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId,
-            });
-
-            expect(claimedJob).not.toBeNull();
-
-            // Start execution.
-            const startedJob = await jobRepository.startExecution({
-                jobId: job.id,
-                workerId,
-                executionGeneration: claimedJob!.executionGeneration,
-            });
-
+            const startedJob = await startJobForTest(job, workerId);
             expect(startedJob).not.toBeNull();
 
-            // Renew the lease.
             const renewedJob = await jobRepository.renewLease({
                 jobId: job.id,
                 workerId,
-                executionGeneration: claimedJob!.executionGeneration,
+                executionGeneration: startedJob!.executionGeneration,
             });
 
             expect(renewedJob).not.toBeNull();
@@ -350,15 +270,13 @@ describe("Job Repository Integration Tests", () => {
             expect(renewedJob).toMatchObject({
                 jobId: job.id,
                 workerId,
-                executionGeneration: claimedJob!.executionGeneration,
+                executionGeneration: startedJob!.executionGeneration,
             });
 
-            // Verify the new lease expiry.
             expect(renewedJob!.leaseExpiresAt.getTime()).toBeGreaterThan(
-                claimedJob!.leaseExpiresAt.getTime(),
+                startedJob!.leaseExpiresAt.getTime(),
             );
 
-            // Verify persisted state.
             const updatedJob = await prisma.job.findUniqueOrThrow({
                 where: { id: job.id },
             });
@@ -366,7 +284,7 @@ describe("Job Repository Integration Tests", () => {
             expect(updatedJob.status).toBe(JobStatus.PROCESSING);
             expect(updatedJob.lockedBy).toBe(workerId);
             expect(updatedJob.executionGeneration).toBe(
-                claimedJob!.executionGeneration,
+                startedJob!.executionGeneration,
             );
             expect(updatedJob.lockedUntil!.getTime()).toBe(
                 renewedJob!.leaseExpiresAt.getTime(),
@@ -375,24 +293,15 @@ describe("Job Repository Integration Tests", () => {
 
         it("should reject renewal from a different worker", async () => {
             const job = await createQueuedJob();
+            const workerId = `worker-${randomUUID()}`;
 
-            const claimedJob = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId: "worker-one",
-            });
-
-            expect(claimedJob).not.toBeNull();
-
-            await jobRepository.startExecution({
-                jobId: job.id,
-                workerId: "worker-one",
-                executionGeneration: claimedJob!.executionGeneration,
-            });
+            const startedJob = await startJobForTest(job, workerId);
+            expect(startedJob).not.toBeNull();
 
             const renewedJob = await jobRepository.renewLease({
                 jobId: job.id,
                 workerId: "worker-two",
-                executionGeneration: claimedJob!.executionGeneration,
+                executionGeneration: startedJob!.executionGeneration,
             });
 
             expect(renewedJob).toBeNull();
@@ -402,25 +311,16 @@ describe("Job Repository Integration Tests", () => {
             const job = await createQueuedJob();
             const workerId = `worker-${randomUUID()}`;
 
-            const claimedJob = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId,
-            });
-
-            expect(claimedJob).not.toBeNull();
-
-            await jobRepository.startExecution({
-                jobId: job.id,
-                workerId,
-                executionGeneration: claimedJob!.executionGeneration,
-            });
+            const startedJob = await startJobForTest(job, workerId);
+            expect(startedJob).not.toBeNull();
 
             const renewedJob = await jobRepository.renewLease({
                 jobId: job.id,
                 workerId,
                 executionGeneration:
-                    claimedJob!.executionGeneration + 1,
+                    startedJob!.executionGeneration + 1,
             });
+
             expect(renewedJob).toBeNull();
         });
 
@@ -428,20 +328,9 @@ describe("Job Repository Integration Tests", () => {
             const job = await createQueuedJob();
             const workerId = `worker-${randomUUID()}`;
 
-            const claimedJob = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId,
-            });
+            const startedJob = await startJobForTest(job, workerId);
+            expect(startedJob).not.toBeNull();
 
-            expect(claimedJob).not.toBeNull();
-
-            await jobRepository.startExecution({
-                jobId: job.id,
-                workerId,
-                executionGeneration: claimedJob!.executionGeneration,
-            });
-
-            // Expire the lease using PostgreSQL's clock.
             await prisma.$executeRaw`
                 UPDATE jobs
                 SET locked_until = clock_timestamp() - INTERVAL '1 second'
@@ -451,7 +340,7 @@ describe("Job Repository Integration Tests", () => {
             const renewedJob = await jobRepository.renewLease({
                 jobId: job.id,
                 workerId,
-                executionGeneration: claimedJob!.executionGeneration,
+                executionGeneration: startedJob!.executionGeneration,
             });
 
             expect(renewedJob).toBeNull();
@@ -469,18 +358,10 @@ describe("Job Repository Integration Tests", () => {
             const job = await createQueuedJob();
             const workerId = `worker-${randomUUID()}`;
 
-            // Claim the job, but deliberately do not start execution.
-            const claimedJob = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId,
-            });
-
-            expect(claimedJob).not.toBeNull();
-
             const renewedJob = await jobRepository.renewLease({
                 jobId: job.id,
                 workerId,
-                executionGeneration: claimedJob!.executionGeneration,
+                executionGeneration: 0,
             });
 
             expect(renewedJob).toBeNull();
@@ -498,24 +379,9 @@ describe("Job Repository Integration Tests", () => {
             const job = await createQueuedJob();
             const workerId = `worker-${randomUUID()}`;
 
-            // Step 1: Claim the job.
-            const claimedJob = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId,
-            });
-
-            expect(claimedJob).not.toBeNull();
-
-            // Step 2: Start execution.
-            const startedJob = await jobRepository.startExecution({
-                jobId: job.id,
-                workerId,
-                executionGeneration: claimedJob!.executionGeneration,
-            });
-
+            const startedJob = await startJobForTest(job, workerId);
             expect(startedJob).not.toBeNull();
 
-            // Step 3: Complete execution with a result.
             const result = {
                 message: "Task completed successfully",
                 processedItems: 10,
@@ -524,7 +390,7 @@ describe("Job Repository Integration Tests", () => {
             const completedJob = await jobRepository.completeExecution({
                 jobId: job.id,
                 workerId,
-                executionGeneration: claimedJob!.executionGeneration,
+                executionGeneration: startedJob!.executionGeneration,
                 result,
             });
 
@@ -537,7 +403,6 @@ describe("Job Repository Integration Tests", () => {
 
             expect(completedJob!.finishedAt).toBeInstanceOf(Date);
 
-            // Step 4: Verify persisted job state.
             const updatedJob = await prisma.job.findUniqueOrThrow({
                 where: { id: job.id },
             });
@@ -549,7 +414,6 @@ describe("Job Repository Integration Tests", () => {
             expect(updatedJob.lockedUntil).toBeNull();
             expect(updatedJob.attempts).toBe(1);
 
-            // Step 5: Verify completion log.
             const completionLog = await prisma.jobLog.findFirst({
                 where: {
                     jobId: job.id,
@@ -562,24 +426,15 @@ describe("Job Repository Integration Tests", () => {
 
         it("should reject completion from a different worker", async () => {
             const job = await createQueuedJob();
+            const workerId = `worker-${randomUUID()}`;
 
-            const claimedJob = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId: "worker-one",
-            });
-
-            expect(claimedJob).not.toBeNull();
-
-            await jobRepository.startExecution({
-                jobId: job.id,
-                workerId: "worker-one",
-                executionGeneration: claimedJob!.executionGeneration,
-            });
+            const startedJob = await startJobForTest(job, workerId);
+            expect(startedJob).not.toBeNull();
 
             const completedJob = await jobRepository.completeExecution({
                 jobId: job.id,
                 workerId: "worker-two",
-                executionGeneration: claimedJob!.executionGeneration,
+                executionGeneration: startedJob!.executionGeneration,
                 result: { success: true },
             });
 
@@ -590,31 +445,21 @@ describe("Job Repository Integration Tests", () => {
             });
 
             expect(updatedJob.status).toBe(JobStatus.PROCESSING);
-            expect(updatedJob.lockedBy).toBe("worker-one");
+            expect(updatedJob.lockedBy).toBe(workerId);
         }, 30_000);
 
         it("should reject completion with a stale execution generation", async () => {
             const job = await createQueuedJob();
             const workerId = `worker-${randomUUID()}`;
 
-            const claimedJob = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId,
-            });
-
-            expect(claimedJob).not.toBeNull();
-
-            await jobRepository.startExecution({
-                jobId: job.id,
-                workerId,
-                executionGeneration: claimedJob!.executionGeneration,
-            });
+            const startedJob = await startJobForTest(job, workerId);
+            expect(startedJob).not.toBeNull();
 
             const completedJob = await jobRepository.completeExecution({
                 jobId: job.id,
                 workerId,
                 executionGeneration:
-                    claimedJob!.executionGeneration + 1,
+                    startedJob!.executionGeneration + 1,
                 result: { success: true },
             });
 
@@ -631,18 +476,8 @@ describe("Job Repository Integration Tests", () => {
             const job = await createQueuedJob();
             const workerId = `worker-${randomUUID()}`;
 
-            const claimedJob = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId,
-            });
-
-            expect(claimedJob).not.toBeNull();
-
-            await jobRepository.startExecution({
-                jobId: job.id,
-                workerId,
-                executionGeneration: claimedJob!.executionGeneration,
-            });
+            const startedJob = await startJobForTest(job, workerId);
+            expect(startedJob).not.toBeNull();
 
             await prisma.$executeRaw`
                 UPDATE jobs
@@ -653,7 +488,7 @@ describe("Job Repository Integration Tests", () => {
             const completedJob = await jobRepository.completeExecution({
                 jobId: job.id,
                 workerId,
-                executionGeneration: claimedJob!.executionGeneration,
+                executionGeneration: startedJob!.executionGeneration,
                 result: { success: true },
             });
 
@@ -671,23 +506,13 @@ describe("Job Repository Integration Tests", () => {
             const job = await createQueuedJob();
             const workerId = `worker-${randomUUID()}`;
 
-            const claimedJob = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId,
-            });
-
-            expect(claimedJob).not.toBeNull();
-
-            await jobRepository.startExecution({
-                jobId: job.id,
-                workerId,
-                executionGeneration: claimedJob!.executionGeneration,
-            });
+            const startedJob = await startJobForTest(job, workerId);
+            expect(startedJob).not.toBeNull();
 
             const input = {
                 jobId: job.id,
                 workerId,
-                executionGeneration: claimedJob!.executionGeneration,
+                executionGeneration: startedJob!.executionGeneration,
                 result: { success: true },
             };
 
@@ -715,68 +540,55 @@ describe("Job Repository Integration Tests", () => {
 
             expect(logs).toHaveLength(1);
         }, 30_000);
+
         it("should roll back job completion when completion logging fails", async () => {
             const job = await createQueuedJob();
             const workerId = `worker-${randomUUID()}`;
 
-            const claimedJob = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId,
-            });
-
-            if (!claimedJob) {
-                throw new Error("Failed to claim test job");
-            }
-
-            const startedJob = await jobRepository.startExecution({
-                jobId: job.id,
-                workerId,
-                executionGeneration: claimedJob.executionGeneration,
-            });
+            const startedJob = await startJobForTest(job, workerId);
 
             if (!startedJob) {
                 throw new Error("Failed to start test job");
             }
 
-            // Create a temporary trigger that rejects completion logs.
             await prisma.$executeRawUnsafe(`
-        CREATE OR REPLACE FUNCTION test_reject_completion_log()
-        RETURNS trigger AS $$
-        BEGIN
-            IF NEW.event = 'JOB_COMPLETED' THEN
-                RAISE EXCEPTION 'Intentional completion log failure';
-            END IF;
+                CREATE OR REPLACE FUNCTION test_reject_completion_log()
+                RETURNS trigger AS $$
+                BEGIN
+                    IF NEW.event = 'JOB_COMPLETED' THEN
+                        RAISE EXCEPTION 'Intentional completion log failure';
+                    END IF;
 
-            RETURN NEW;
-        END;
-        $$ LANGUAGE plpgsql;
-    `);
+                    RETURN NEW;
+                END;
+                $$ LANGUAGE plpgsql;
+            `);
 
             await prisma.$executeRawUnsafe(`
-        CREATE TRIGGER test_reject_completion_log_trigger
-        BEFORE INSERT ON job_logs
-        FOR EACH ROW
-        EXECUTE FUNCTION test_reject_completion_log();
-    `);
+                CREATE TRIGGER test_reject_completion_log_trigger
+                BEFORE INSERT ON job_logs
+                FOR EACH ROW
+                EXECUTE FUNCTION test_reject_completion_log();
+            `);
 
             try {
                 await expect(
                     jobRepository.completeExecution({
                         jobId: job.id,
                         workerId,
-                        executionGeneration: claimedJob.executionGeneration,
+                        executionGeneration: startedJob.executionGeneration,
                         result: { success: true },
                     }),
                 ).rejects.toThrow();
             } finally {
                 await prisma.$executeRawUnsafe(`
-            DROP TRIGGER IF EXISTS test_reject_completion_log_trigger
-            ON job_logs;
-        `);
+                    DROP TRIGGER IF EXISTS test_reject_completion_log_trigger
+                    ON job_logs;
+                `);
 
                 await prisma.$executeRawUnsafe(`
-            DROP FUNCTION IF EXISTS test_reject_completion_log();
-        `);
+                    DROP FUNCTION IF EXISTS test_reject_completion_log();
+                `);
             }
 
             const persistedJob = await prisma.job.findUnique({
@@ -793,7 +605,7 @@ describe("Job Repository Integration Tests", () => {
             expect(persistedJob?.status).toBe(JobStatus.PROCESSING);
             expect(persistedJob?.lockedBy).toBe(workerId);
             expect(persistedJob?.executionGeneration).toBe(
-                claimedJob.executionGeneration,
+                startedJob.executionGeneration,
             );
             expect(persistedJob?.lockedUntil).not.toBeNull();
 
@@ -806,26 +618,13 @@ describe("Job Repository Integration Tests", () => {
             const job = await createQueuedJob();
             const workerId = `worker-${randomUUID()}`;
 
-            // Claim the job.
-            const claimedJob = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId,
-            });
+            const startedJob = await startJobForTest(job, workerId);
+            expect(startedJob).not.toBeNull();
 
-            expect(claimedJob).not.toBeNull();
-
-            // Start execution. Attempts becomes 1.
-            await jobRepository.startExecution({
-                jobId: job.id,
-                workerId,
-                executionGeneration: claimedJob!.executionGeneration,
-            });
-
-            // Report a retryable failure.
             const failedJob = await jobRepository.failExecution({
                 jobId: job.id,
                 workerId,
-                executionGeneration: claimedJob!.executionGeneration,
+                executionGeneration: startedJob!.executionGeneration,
                 retryable: true,
                 error: "Temporary network failure",
             });
@@ -840,7 +639,6 @@ describe("Job Repository Integration Tests", () => {
                 finishedAt: null,
             });
 
-            // Verify persisted state.
             const updatedJob = await prisma.job.findUniqueOrThrow({
                 where: { id: job.id },
             });
@@ -851,36 +649,27 @@ describe("Job Repository Integration Tests", () => {
             expect(updatedJob.lockedBy).toBeNull();
             expect(updatedJob.lockedUntil).toBeNull();
 
-            // Verify failure log.
             const failureLog = await prisma.jobLog.findFirst({
                 where: {
                     jobId: job.id,
                     event: "JOB_EXECUTION_FAILED",
                 },
             });
+
             expect(failureLog).not.toBeNull();
         }, 30_000);
+
         it("should mark a job as FAILED when the error is permanent", async () => {
             const job = await createQueuedJob();
             const workerId = `worker-${randomUUID()}`;
 
-            const claimedJob = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId,
-            });
-
-            expect(claimedJob).not.toBeNull();
-
-            await jobRepository.startExecution({
-                jobId: job.id,
-                workerId,
-                executionGeneration: claimedJob!.executionGeneration,
-            });
+            const startedJob = await startJobForTest(job, workerId);
+            expect(startedJob).not.toBeNull();
 
             const failedJob = await jobRepository.failExecution({
                 jobId: job.id,
                 workerId,
-                executionGeneration: claimedJob!.executionGeneration,
+                executionGeneration: startedJob!.executionGeneration,
                 retryable: false,
                 error: "Invalid job payload",
             });
@@ -906,6 +695,7 @@ describe("Job Repository Integration Tests", () => {
             expect(updatedJob.lockedBy).toBeNull();
             expect(updatedJob.lockedUntil).toBeNull();
         }, 30_000);
+
         it("should move a job to DEAD_LETTER when maximum attempts are exhausted", async () => {
             const job = await prisma.job.create({
                 data: {
@@ -919,23 +709,13 @@ describe("Job Repository Integration Tests", () => {
 
             const workerId = `worker-${randomUUID()}`;
 
-            const claimedJob = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId,
-            });
-
-            expect(claimedJob).not.toBeNull();
-
-            await jobRepository.startExecution({
-                jobId: job.id,
-                workerId,
-                executionGeneration: claimedJob!.executionGeneration,
-            });
+            const startedJob = await startJobForTest(job, workerId);
+            expect(startedJob).not.toBeNull();
 
             const failedJob = await jobRepository.failExecution({
                 jobId: job.id,
                 workerId,
-                executionGeneration: claimedJob!.executionGeneration,
+                executionGeneration: startedJob!.executionGeneration,
                 retryable: true,
                 error: "Temporary service unavailable",
             });
@@ -961,27 +741,18 @@ describe("Job Repository Integration Tests", () => {
             expect(updatedJob.lockedBy).toBeNull();
             expect(updatedJob.lockedUntil).toBeNull();
         }, 30_000);
+
         it("should reject failure from a different worker", async () => {
             const job = await createQueuedJob();
             const workerId = `worker-${randomUUID()}`;
 
-            const claimedJob = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId,
-            });
-
-            expect(claimedJob).not.toBeNull();
-
-            await jobRepository.startExecution({
-                jobId: job.id,
-                workerId,
-                executionGeneration: claimedJob!.executionGeneration,
-            });
+            const startedJob = await startJobForTest(job, workerId);
+            expect(startedJob).not.toBeNull();
 
             const failedJob = await jobRepository.failExecution({
                 jobId: job.id,
                 workerId: `different-worker-${randomUUID()}`,
-                executionGeneration: claimedJob!.executionGeneration,
+                executionGeneration: startedJob!.executionGeneration,
                 retryable: true,
                 error: "Unauthorized failure attempt",
             });
@@ -1005,27 +776,18 @@ describe("Job Repository Integration Tests", () => {
 
             expect(failureLog).toBeNull();
         }, 30_000);
+
         it("should reject failure with a stale execution generation", async () => {
             const job = await createQueuedJob();
             const workerId = `worker-${randomUUID()}`;
 
-            const claimedJob = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId,
-            });
-
-            expect(claimedJob).not.toBeNull();
-
-            await jobRepository.startExecution({
-                jobId: job.id,
-                workerId,
-                executionGeneration: claimedJob!.executionGeneration,
-            });
+            const startedJob = await startJobForTest(job, workerId);
+            expect(startedJob).not.toBeNull();
 
             const failedJob = await jobRepository.failExecution({
                 jobId: job.id,
                 workerId,
-                executionGeneration: claimedJob!.executionGeneration - 1,
+                executionGeneration: startedJob!.executionGeneration - 1,
                 retryable: true,
                 error: "Stale worker failure attempt",
             });
@@ -1039,38 +801,29 @@ describe("Job Repository Integration Tests", () => {
             expect(updatedJob.status).toBe(JobStatus.PROCESSING);
             expect(updatedJob.lastError).toBeNull();
             expect(updatedJob.executionGeneration).toBe(
-                claimedJob!.executionGeneration,
+                startedJob!.executionGeneration,
             );
 
             expect(updatedJob.lockedBy).toBe(workerId);
         }, 30_000);
+
         it("should reject failure when the worker lease has expired", async () => {
             const job = await createQueuedJob();
             const workerId = `worker-${randomUUID()}`;
 
-            const claimedJob = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId,
-            });
-
-            expect(claimedJob).not.toBeNull();
-
-            await jobRepository.startExecution({
-                jobId: job.id,
-                workerId,
-                executionGeneration: claimedJob!.executionGeneration,
-            });
+            const startedJob = await startJobForTest(job, workerId);
+            expect(startedJob).not.toBeNull();
 
             await prisma.$executeRaw`
-        UPDATE jobs
-        SET locked_until = clock_timestamp() - INTERVAL '1 second'
-        WHERE id = ${job.id}::uuid
-    `;
+                UPDATE jobs
+                SET locked_until = clock_timestamp() - INTERVAL '1 second'
+                WHERE id = ${job.id}::uuid
+            `;
 
             const failedJob = await jobRepository.failExecution({
                 jobId: job.id,
                 workerId,
-                executionGeneration: claimedJob!.executionGeneration,
+                executionGeneration: startedJob!.executionGeneration,
                 retryable: true,
                 error: "Failure after lease expiration",
             });
@@ -1086,27 +839,18 @@ describe("Job Repository Integration Tests", () => {
             expect(updatedJob.lockedBy).toBe(workerId);
             expect(updatedJob.lockedUntil!.getTime()).toBeLessThan(Date.now());
         }, 30_000);
+
         it("should reject duplicate failure", async () => {
             const job = await createQueuedJob();
             const workerId = `worker-${randomUUID()}`;
 
-            const claimedJob = await jobRepository.claimJob({
-                jobId: job.id,
-                workerId,
-            });
-
-            expect(claimedJob).not.toBeNull();
-
-            await jobRepository.startExecution({
-                jobId: job.id,
-                workerId,
-                executionGeneration: claimedJob!.executionGeneration,
-            });
+            const startedJob = await startJobForTest(job, workerId);
+            expect(startedJob).not.toBeNull();
 
             const input = {
                 jobId: job.id,
                 workerId,
-                executionGeneration: claimedJob!.executionGeneration,
+                executionGeneration: startedJob!.executionGeneration,
                 retryable: true,
                 error: "Temporary network failure",
             };
@@ -1136,4 +880,174 @@ describe("Job Repository Integration Tests", () => {
             expect(failureLogs).toBe(1);
         }, 30_000);
     });
+
+    describe("recoverExpiredLeases()", () => {
+        it("should recover an expired lease and schedule a retry", async () => {
+            const job = await createQueuedJob();
+            const workerId = `worker-${randomUUID()}`;
+
+            const startedJob = await startJobForTest(job, workerId);
+            expect(startedJob).not.toBeNull();
+
+            // Simulate a worker crash by expiring its lease.
+            await prisma.$executeRaw`
+                UPDATE jobs
+                SET locked_until = TIMESTAMPTZ '1900-01-01 00:00:00+00'
+                WHERE id = ${job.id}::uuid;
+            `;
+
+            const recoveryResult =
+                await schedulerRepository.recoverExpiredLeases(1);
+
+            expect(recoveryResult).toMatchObject({
+                processedCount: 1,
+                retriedCount: 1,
+                deadLetteredCount: 0,
+                jobIds: [job.id],
+            });
+            const recoveredJob = await prisma.job.findUniqueOrThrow({
+                where: { id: job.id },
+            });
+
+            expect(recoveredJob.status).toBe(JobStatus.RETRYING);
+            expect(recoveredJob.attempts).toBe(1);
+            expect(recoveredJob.executionGeneration).toBe(
+                startedJob!.executionGeneration + 1,
+            );
+            expect(recoveredJob.lockedBy).toBeNull();
+            expect(recoveredJob.lockedUntil).toBeNull();
+            expect(recoveredJob.nextRunAt).toBeInstanceOf(Date);
+            expect(recoveredJob.finishedAt).toBeNull();
+
+            // The previous worker must no longer have authority.
+            const staleWorkerFailure = await jobRepository.failExecution({
+                jobId: job.id,
+                workerId,
+                executionGeneration: startedJob!.executionGeneration,
+                retryable: true,
+                error: "Stale worker attempted failure",
+            });
+
+            expect(staleWorkerFailure).toBeNull();
+
+            const recoveryLog = await prisma.jobLog.findFirst({
+                where: {
+                    jobId: job.id,
+                    event: "JOB_EXECUTION_LEASE_EXPIRED",
+                },
+            });
+
+            expect(recoveryLog).not.toBeNull();
+        }, 30_000);
+
+        it("should move an expired job to DEAD_LETTER when attempts are exhausted", async () => {
+            const job = await prisma.job.create({
+                data: {
+                    userId,
+                    type: "TEST_JOB",
+                    payload: { message: "Expired exhausted job" },
+                    status: JobStatus.QUEUED,
+                    maxAttempts: 1,
+                },
+            });
+
+            const startedJob = await startJobForTest(
+                job,
+                `worker-${randomUUID()}`,
+            );
+
+            expect(startedJob).not.toBeNull();
+
+            await prisma.$executeRaw`
+                UPDATE jobs
+                SET locked_until = TIMESTAMPTZ '1900-01-01 00:00:00+00'
+                WHERE id = ${job.id}::uuid;
+            `;
+
+            const recoveryResult =
+                await schedulerRepository.recoverExpiredLeases(1);
+
+            expect(recoveryResult).toMatchObject({
+                processedCount: 1,
+                retriedCount: 0,
+                deadLetteredCount: 1,
+                jobIds: [job.id],
+            });
+
+            const recoveredJob = await prisma.job.findUniqueOrThrow({
+                where: { id: job.id },
+            });
+
+            expect(recoveredJob.status).toBe(JobStatus.DEAD_LETTER);
+            expect(recoveredJob.attempts).toBe(1);
+            expect(recoveredJob.executionGeneration).toBe(
+                startedJob!.executionGeneration + 1,
+            );
+            expect(recoveredJob.finishedAt).toBeInstanceOf(Date);
+            expect(recoveredJob.nextRunAt).toBeNull();
+            expect(recoveredJob.lockedBy).toBeNull();
+            expect(recoveredJob.lockedUntil).toBeNull();
+        }, 30_000);
+
+        it("should not recover a job whose lease is still valid", async () => {
+            const job = await createQueuedJob();
+            const workerId = `worker-${randomUUID()}`;
+
+            const startedJob = await startJobForTest(job, workerId);
+            expect(startedJob).not.toBeNull();
+
+            await prisma.$executeRaw`
+                UPDATE jobs
+                SET locked_until = clock_timestamp() + INTERVAL '5 minutes'
+                WHERE id = ${job.id}::uuid;
+            `;
+            const recoveryResult =
+                await schedulerRepository.recoverExpiredLeases(10);
+
+            expect(recoveryResult.jobIds).not.toContain(job.id);
+
+            const persistedJob = await prisma.job.findUniqueOrThrow({
+                where: { id: job.id },
+            });
+
+            expect(persistedJob.status).toBe(JobStatus.PROCESSING);
+            expect(persistedJob.lockedBy).toBe(workerId);
+            expect(persistedJob.executionGeneration).toBe(
+                startedJob!.executionGeneration,
+            );
+        }, 30_000);
+
+        it("should persist the recovery log with the resulting status", async () => {
+            const job = await createQueuedJob();
+            const workerId = `worker-${randomUUID()}`;
+
+            const startedJob = await startJobForTest(job, workerId);
+            expect(startedJob).not.toBeNull();
+
+            await prisma.$executeRaw`
+                UPDATE jobs
+                SET locked_until = TIMESTAMPTZ '1900-01-01 00:00:00+00'
+                WHERE id = ${job.id}::uuid;
+            `;
+
+            await schedulerRepository.recoverExpiredLeases(1);
+
+            const recoveryLog = await prisma.jobLog.findFirstOrThrow({
+                where: {
+                    jobId: job.id,
+                    event: "JOB_EXECUTION_LEASE_EXPIRED",
+                },
+            });
+
+            expect(recoveryLog.metadata).toMatchObject({
+                previousWorkerId: workerId,
+                previousExecutionGeneration:
+                    startedJob!.executionGeneration,
+                attempts: 1,
+                maxAttempts: 3,
+                resultingStatus: "RETRYING",
+            });
+        }, 30_000);
+    });
+
 });

@@ -4,6 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "inspect:bullmq": "tsx src/scripts/inspect-bullmq-queue.ts",
+    "dispatcher": "tsx src/modules/outbox-dispatcher/dispatcher.runner.ts",
+    "inspect:test-job": "tsx src/scripts/inspect-scheduled-job.ts",
+    "create:test-job": "tsx src/scripts/create-test-scheduled-job.ts",
+    "scheduler": "tsx src/modules/scheduler/scheduler.runner.ts",
+    "worker": "tsx src/modules/worker/worker.runner.ts",
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",

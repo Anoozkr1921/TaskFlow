@@ -6,8 +6,8 @@ import { JsonValue } from "../../utils/json.util.js";
 export interface ClaimJobInput {
     jobId: string;
     workerId: string;
+    queueGeneration: number;
 }
-
 /**
  * Identifies the worker that currently owns a job.
  *
@@ -99,4 +99,5 @@ export interface FailedExecutionResult {
     attempts: number;
     maxAttempts: number;
     finishedAt: Date | null;
+    nextRunAt: Date | null;
 }
