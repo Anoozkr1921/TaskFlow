@@ -88,7 +88,84 @@ describe("Auth integration tests", () => {
             expect(response.body.success).toBe(true);
             expect(response.body.data.user.email).toBe(email);
             expect(response.body.data.user.passwordHash).toBeUndefined();
+
+            const user = await prisma.user.findUnique({
+                where: { email },
+                include: {
+                    workspace: true,
+                },
+            });
+
+            expect(user).not.toBeNull();
+            expect(user!.workspace).not.toBeNull();
+            expect(user!.workspace!.name).toBe("Personal");
+            expect(user!.workspace!.ownerId).toBe(user!.id);
         });
+        it("should roll back user creation when workspace creation fails", async () => {
+            const rateLimitId = createRateLimitTestId();
+            const email = createTestEmail(AUTH_TEST_PREFIX);
+
+            // Install a temporary PostgreSQL trigger that forces workspace
+            // insertion to fail.
+            await prisma.$executeRawUnsafe(`
+        CREATE OR REPLACE FUNCTION public.test_fail_workspace_insert()
+        RETURNS TRIGGER AS $$
+        BEGIN
+            RAISE EXCEPTION 'Forced workspace insertion failure';
+        END;
+        $$ LANGUAGE plpgsql;
+    `);
+
+            await prisma.$executeRawUnsafe(`
+        CREATE TRIGGER test_fail_workspace_insert_trigger
+        BEFORE INSERT ON public.workspaces
+        FOR EACH ROW
+        EXECUTE FUNCTION public.test_fail_workspace_insert();
+    `);
+
+            try {
+                const response = await request(app)
+                    .post("/api/v1/auth/register")
+                    .set("X-Test-Rate-Limit-ID", rateLimitId)
+                    .send({
+                        name: "Atomicity Test User",
+                        email,
+                        password: "StrongPassword123!",
+                    });
+
+                expect(response.status).toBe(500);
+
+                // The user insert must have rolled back with the failed
+                // workspace insert.
+                const user = await prisma.user.findUnique({
+                    where: { email },
+                });
+
+                expect(user).toBeNull();
+
+                const workspace = await prisma.workspace.findFirst({
+                    where: {
+                        owner: {
+                            email,
+                        },
+                    },
+                });
+
+                expect(workspace).toBeNull();
+            } finally {
+                // Always remove the temporary database trigger.
+                await prisma.$executeRawUnsafe(`
+            DROP TRIGGER IF EXISTS
+            test_fail_workspace_insert_trigger
+            ON public.workspaces;
+        `);
+
+                await prisma.$executeRawUnsafe(`
+            DROP FUNCTION IF EXISTS
+            public.test_fail_workspace_insert();
+        `);
+            }
+        }, 30000);
 
         it("should reject duplicate email registration", async () => {
             const rateLimitId = createRateLimitTestId();

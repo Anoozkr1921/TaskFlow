@@ -9,6 +9,7 @@
  * 🟢 You can import this file directly.
  */
 export type * from './models/User.js'
+export type * from './models/Workspace.js'
 export type * from './models/Job.js'
 export type * from './models/JobLog.js'
 export type * from './models/IdempotencyRecord.js'

@@ -64,12 +64,27 @@ model User {
 
   jobs               Job[]
   idempotencyRecords IdempotencyRecord[]
+  workspace          Workspace?
 
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
   refreshTokens RefreshToken[]
 
   @@map("users")
+}
+
+model Workspace {
+  id      String @id @default(uuid()) @db.Uuid
+  ownerId String @unique @map("owner_id") @db.Uuid
+
+  name String @default("Personal") @db.VarChar(100)
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("workspaces")
 }
 
 // ==========================================
