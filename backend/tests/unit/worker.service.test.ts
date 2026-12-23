@@ -2,6 +2,8 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 
 import type {
+    CancelExecutionInput,
+    CancelledExecutionResult,
     CompleteExecutionInput,
     CompletedJob,
     FailExecutionInput,
@@ -14,11 +16,21 @@ import type { JsonValue } from "../../src/utils/json.util.js";
 import type { WorkerLeaseHeartbeat } from "../../src/modules/worker/worker.lease.util.js";
 
 const mockCompleteExecution = jest.fn<
-    (input: CompleteExecutionInput) => Promise<CompletedJob | null>
+    (
+        input: CompleteExecutionInput,
+    ) => Promise<CompletedJob | CancelledExecutionResult | null>
 >();
 
 const mockFailExecution = jest.fn<
-    (input: FailExecutionInput) => Promise<FailedExecutionResult | null>
+    (
+        input: FailExecutionInput,
+    ) => Promise<FailedExecutionResult | CancelledExecutionResult | null>
+>();
+
+const mockCancelExecution = jest.fn<
+    (
+        input: CancelExecutionInput,
+    ) => Promise<CancelledExecutionResult | null>
 >();
 
 const mockExecuteJobHandler = jest.fn<
@@ -28,6 +40,9 @@ const mockExecuteJobHandler = jest.fn<
 const mockHeartbeatStop = jest.fn<() => Promise<void>>();
 
 const mockHeartbeatGetFailure = jest.fn<() => unknown | null>();
+
+const mockHeartbeatIsCancellationRequested =
+    jest.fn<() => boolean>();
 
 const mockStartWorkerLeaseHeartbeat = jest.fn<
     (
@@ -42,6 +57,7 @@ jest.unstable_mockModule(
         jobRepository: {
             completeExecution: mockCompleteExecution,
             failExecution: mockFailExecution,
+            cancelExecution: mockCancelExecution,
         },
     }),
 );
@@ -88,19 +104,24 @@ describe("Worker Service", () => {
     beforeEach(() => {
         mockCompleteExecution.mockReset();
         mockFailExecution.mockReset();
+        mockCancelExecution.mockReset();
         mockExecuteJobHandler.mockReset();
 
         mockHeartbeatStop.mockReset();
         mockHeartbeatGetFailure.mockReset();
+        mockHeartbeatIsCancellationRequested.mockReset();
         mockStartWorkerLeaseHeartbeat.mockReset();
 
         mockHeartbeatStop.mockResolvedValue(undefined);
         mockHeartbeatGetFailure.mockReturnValue(null);
+        mockHeartbeatIsCancellationRequested.mockReturnValue(false);
 
         mockStartWorkerLeaseHeartbeat.mockImplementation(
             (_context, _controller) => ({
                 stop: mockHeartbeatStop,
                 getFailure: mockHeartbeatGetFailure,
+                isCancellationRequested:
+                    mockHeartbeatIsCancellationRequested,
             }),
         );
     });
@@ -140,6 +161,7 @@ describe("Worker Service", () => {
 
         expect(mockHeartbeatStop).toHaveBeenCalledTimes(1);
         expect(mockFailExecution).not.toHaveBeenCalled();
+        expect(mockCancelExecution).not.toHaveBeenCalled();
     });
 
     it("should persist permanent handler failures", async () => {
@@ -175,6 +197,7 @@ describe("Worker Service", () => {
 
         expect(mockHeartbeatStop).toHaveBeenCalledTimes(1);
         expect(mockCompleteExecution).not.toHaveBeenCalled();
+        expect(mockCancelExecution).not.toHaveBeenCalled();
     });
 
     it("should persist retryable handler failures", async () => {
@@ -209,6 +232,149 @@ describe("Worker Service", () => {
         });
     });
 
+    it("should persist cancellation when the heartbeat detects a cancellation request", async () => {
+        const controller = new AbortController();
+
+        const cancelledJob: CancelledExecutionResult = {
+            jobId: job.jobId,
+            status: "CANCELLED",
+            finishedAt: new Date(),
+        };
+
+        mockStartWorkerLeaseHeartbeat.mockImplementation(
+            (_context, heartbeatController) => {
+                heartbeatController.abort(
+                    new Error("Cancellation requested"),
+                );
+
+                return {
+                    stop: mockHeartbeatStop,
+                    getFailure: mockHeartbeatGetFailure,
+                    isCancellationRequested: () => true,
+                };
+            },
+        );
+
+        mockExecuteJobHandler.mockResolvedValue({
+            success: true,
+        });
+
+        mockCancelExecution.mockResolvedValue(cancelledJob);
+
+        const response = await executeStartedJob(
+            job,
+            controller.signal,
+        );
+
+        expect(response).toEqual({
+            status: "CANCELLED",
+            job: cancelledJob,
+        });
+
+        expect(mockCancelExecution).toHaveBeenCalledWith({
+            jobId: job.jobId,
+            workerId: job.workerId,
+            executionGeneration: job.executionGeneration,
+        });
+
+        expect(mockCompleteExecution).not.toHaveBeenCalled();
+        expect(mockFailExecution).not.toHaveBeenCalled();
+        expect(mockHeartbeatStop).toHaveBeenCalledTimes(1);
+    });
+
+    it("should return LEASE_LOST when cancellation cannot be persisted", async () => {
+        const controller = new AbortController();
+
+        mockStartWorkerLeaseHeartbeat.mockImplementation(
+            (_context, heartbeatController) => {
+                heartbeatController.abort(
+                    new Error("Cancellation requested"),
+                );
+
+                return {
+                    stop: mockHeartbeatStop,
+                    getFailure: mockHeartbeatGetFailure,
+                    isCancellationRequested: () => true,
+                };
+            },
+        );
+
+        mockExecuteJobHandler.mockResolvedValue({
+            success: true,
+        });
+
+        mockCancelExecution.mockResolvedValue(null);
+
+        const response = await executeStartedJob(
+            job,
+            controller.signal,
+        );
+
+        expect(response.status).toBe("LEASE_LOST");
+        expect(mockCancelExecution).toHaveBeenCalledTimes(1);
+        expect(mockCompleteExecution).not.toHaveBeenCalled();
+        expect(mockFailExecution).not.toHaveBeenCalled();
+    });
+
+    it("should recognize cancellation returned by completion finalization", async () => {
+        const controller = new AbortController();
+
+        const cancelledJob: CancelledExecutionResult = {
+            jobId: job.jobId,
+            status: "CANCELLED",
+            finishedAt: new Date(),
+        };
+
+        mockExecuteJobHandler.mockResolvedValue({
+            success: true,
+        });
+
+        mockCompleteExecution.mockResolvedValue(cancelledJob);
+
+        const response = await executeStartedJob(
+            job,
+            controller.signal,
+        );
+
+        expect(response).toEqual({
+            status: "CANCELLED",
+            job: cancelledJob,
+        });
+
+        expect(mockCompleteExecution).toHaveBeenCalledTimes(1);
+        expect(mockCancelExecution).not.toHaveBeenCalled();
+    });
+
+    it("should recognize cancellation returned by failure finalization", async () => {
+        const controller = new AbortController();
+
+        const cancelledJob: CancelledExecutionResult = {
+            jobId: job.jobId,
+            status: "CANCELLED",
+            finishedAt: new Date(),
+        };
+
+        mockExecuteJobHandler.mockRejectedValue(
+            new Error("Email provider unavailable"),
+        );
+
+        mockFailExecution.mockResolvedValue(cancelledJob);
+
+        const response = await executeStartedJob(
+            job,
+            controller.signal,
+        );
+
+        expect(response).toEqual({
+            status: "CANCELLED",
+            job: cancelledJob,
+        });
+
+        expect(mockFailExecution).toHaveBeenCalledTimes(1);
+        expect(mockCompleteExecution).not.toHaveBeenCalled();
+        expect(mockCancelExecution).not.toHaveBeenCalled();
+    });
+
     it("should not persist when the lease is already lost", async () => {
         const controller = new AbortController();
 
@@ -226,6 +392,7 @@ describe("Worker Service", () => {
         expect(response.status).toBe("LEASE_LOST");
         expect(mockCompleteExecution).not.toHaveBeenCalled();
         expect(mockFailExecution).not.toHaveBeenCalled();
+        expect(mockCancelExecution).not.toHaveBeenCalled();
         expect(mockStartWorkerLeaseHeartbeat).not.toHaveBeenCalled();
     });
 
@@ -276,6 +443,7 @@ describe("Worker Service", () => {
                 return {
                     stop: mockHeartbeatStop,
                     getFailure: () => leaseError,
+                    isCancellationRequested: () => false,
                 };
             },
         );
@@ -293,6 +461,7 @@ describe("Worker Service", () => {
         expect(mockHeartbeatStop).toHaveBeenCalledTimes(1);
         expect(mockCompleteExecution).not.toHaveBeenCalled();
         expect(mockFailExecution).not.toHaveBeenCalled();
+        expect(mockCancelExecution).not.toHaveBeenCalled();
     });
 
     it("should not persist when heartbeat renewal encounters a database error", async () => {
@@ -308,6 +477,7 @@ describe("Worker Service", () => {
                 return {
                     stop: mockHeartbeatStop,
                     getFailure: () => databaseError,
+                    isCancellationRequested: () => false,
                 };
             },
         );
@@ -325,6 +495,7 @@ describe("Worker Service", () => {
         expect(mockHeartbeatStop).toHaveBeenCalledTimes(1);
         expect(mockCompleteExecution).not.toHaveBeenCalled();
         expect(mockFailExecution).not.toHaveBeenCalled();
+        expect(mockCancelExecution).not.toHaveBeenCalled();
     });
 
     it("should not persist when external worker shutdown aborts execution", async () => {
@@ -358,5 +529,6 @@ describe("Worker Service", () => {
         expect(mockHeartbeatStop).toHaveBeenCalledTimes(1);
         expect(mockCompleteExecution).not.toHaveBeenCalled();
         expect(mockFailExecution).not.toHaveBeenCalled();
+        expect(mockCancelExecution).not.toHaveBeenCalled();
     });
 });

@@ -2,6 +2,7 @@
 import "dotenv/config";
 
 import { z } from "zod";
+import { jwtDurationSchema } from "./jwt-duration.schema.js";
 
 const encryptionKeySchema = z
     .string()
@@ -113,7 +114,18 @@ const envSchema = z.object({
         .positive()
         .default(300_000),
 
-    PORT: z.coerce.number().int().positive().default(5000),
+    PORT: z.coerce
+        .number()
+        .int()
+        .min(1)
+        .max(65_535)
+        .default(5000),
+
+    API_SHUTDOWN_TIMEOUT_MS: z.coerce
+        .number()
+        .int()
+        .positive()
+        .default(30_000),
 
     FRONTEND_URL: z.string().url(),
 
@@ -123,8 +135,8 @@ const envSchema = z.object({
     JWT_ACCESS_SECRET: z.string().min(64),
     JWT_REFRESH_SECRET: z.string().min(64),
 
-    JWT_ACCESS_EXPIRES_IN: z.string().default("15m"),
-    JWT_REFRESH_EXPIRES_IN: z.string().default("7d"),
+    JWT_ACCESS_EXPIRES_IN: jwtDurationSchema.default("15m"),
+    JWT_REFRESH_EXPIRES_IN: jwtDurationSchema.default("7d"),
 
     REFRESH_TOKEN_ENCRYPTION_KEY: encryptionKeySchema,
 

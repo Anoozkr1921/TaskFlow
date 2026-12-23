@@ -1,4 +1,3 @@
-
 import bcrypt from "bcrypt";
 
 import { sessionService } from "./session.service.js";
@@ -47,6 +46,11 @@ export const authService = {
 
         if (!isPasswordValid) {
             throw new AppError("Invalid email or password", 401);
+        }
+
+        // Only active accounts may create new sessions.
+        if (user.status !== "ACTIVE") {
+            throw new AppError("Your account is not active", 403);
         }
 
         const session = await sessionService.createSession(

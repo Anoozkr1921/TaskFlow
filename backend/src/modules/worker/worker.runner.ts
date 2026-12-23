@@ -11,56 +11,111 @@ import logger from "../../config/logger.js";
 import { prepareJobExecution } from "./worker.processor.js";
 import { executeStartedJob } from "./worker.service.js";
 
-
 const workerId = `${hostname()}-${process.pid}-${randomUUID()}`;
+
+const activeControllers = new Set<AbortController>();
+
+let isShuttingDown = false;
+let shutdownPromise: Promise<void> | null = null;
 
 const worker = new Worker(
     env.WORKER_QUEUE_NAME,
     async (bullJob) => {
-        const prepared = await prepareJobExecution(
-            bullJob,
-            workerId,
-        );
-
-        if (prepared.status === "IGNORED") {
-            logger.warn(
-                {
-                    bullJobId: bullJob.id,
-                    reason: prepared.reason,
-                },
-                "BullMQ delivery ignored",
-            );
-
-            return { status: "IGNORED" };
-        }
-
         const controller = new AbortController();
 
-        const result = await executeStartedJob(
-            prepared.job,
-            controller.signal,
-        );
+        activeControllers.add(controller);
 
-        if (result.status === "LEASE_LOST") {
-            logger.warn(
-                {
-                    jobId: prepared.job.jobId,
-                    workerId,
-                    executionGeneration:
-                        prepared.job.executionGeneration,
-                },
-                "Worker lost execution lease",
+        // A delivery may already be entering the processor when
+        // shutdown starts. Do not allow it to execute normally.
+        if (isShuttingDown) {
+            controller.abort(
+                new Error("Worker is shutting down"),
             );
         }
 
-        return result;
+        try {
+            const prepared = await prepareJobExecution(
+                bullJob,
+                workerId,
+            );
+
+            if (prepared.status === "IGNORED") {
+                logger.warn(
+                    {
+                        bullJobId: bullJob.id,
+                        reason: prepared.reason,
+                    },
+                    "BullMQ delivery ignored",
+                );
+
+                return { status: "IGNORED" };
+            }
+
+            const result = await executeStartedJob(
+                prepared.job,
+                controller.signal,
+            );
+
+            switch (result.status) {
+                case "COMPLETED":
+                    logger.info(
+                        {
+                            jobId: result.job.jobId,
+                            workerId,
+                            status: result.job.status,
+                        },
+                        "Job execution completed",
+                    );
+                    break;
+
+                case "FAILED":
+                    logger.warn(
+                        {
+                            jobId: result.job.jobId,
+                            workerId,
+                            status: result.job.status,
+                            attempts: result.job.attempts,
+                            maxAttempts: result.job.maxAttempts,
+                            nextRunAt: result.job.nextRunAt,
+                        },
+                        "Job execution failed",
+                    );
+                    break;
+
+                case "CANCELLED":
+                    logger.info(
+                        {
+                            jobId: result.job.jobId,
+                            workerId,
+                            status: result.job.status,
+                        },
+                        "Job execution cancelled",
+                    );
+                    break;
+
+                case "LEASE_LOST":
+                    logger.warn(
+                        {
+                            jobId: prepared.job.jobId,
+                            workerId,
+                            executionGeneration:
+                                prepared.job.executionGeneration,
+                        },
+                        "Worker lost execution lease",
+                    );
+                    break;
+            }
+
+            return result;
+        } finally {
+            activeControllers.delete(controller);
+        }
     },
     {
         connection: queueRedis,
         concurrency: env.WORKER_CONCURRENCY,
     },
 );
-
 
 worker.on("ready", () => {
     logger.info(
@@ -97,12 +152,13 @@ worker.on("error", (error) => {
     );
 });
 
-let shutdownPromise: Promise<void> | null = null;
-
 async function shutdown(signal: string): Promise<void> {
     if (shutdownPromise !== null) {
         return shutdownPromise;
     }
+
+    // Set this synchronously before starting asynchronous cleanup.
+    isShuttingDown = true;
 
     shutdownPromise = (async () => {
         logger.info(
@@ -110,10 +166,7 @@ async function shutdown(signal: string): Promise<void> {
             "Worker graceful shutdown started",
         );
 
-
         const timeout = setTimeout(() => {
-
-
             logger.fatal(
                 {
                     workerId,
@@ -126,7 +179,14 @@ async function shutdown(signal: string): Promise<void> {
         }, env.WORKER_SHUTDOWN_TIMEOUT_MS);
 
         try {
-            // Stop fetching new jobs and wait for active jobs.
+            // Ask all active executions to stop cooperatively.
+            for (const controller of activeControllers) {
+                controller.abort(
+                    new Error("Worker is shutting down"),
+                );
+            }
+
+            // Stop fetching jobs and wait for active processors.
             await worker.close();
 
             logger.info(
@@ -134,7 +194,6 @@ async function shutdown(signal: string): Promise<void> {
                 "BullMQ worker closed successfully",
             );
 
-            // Close Redis only after the worker has stopped.
             await queueRedis.quit();
 
             logger.info(
@@ -142,7 +201,6 @@ async function shutdown(signal: string): Promise<void> {
                 "Worker Redis connection closed",
             );
 
-            // Disconnect PostgreSQL after job execution has stopped.
             await prisma.$disconnect();
 
             logger.info(
@@ -183,6 +241,7 @@ process.on("uncaughtException", (error) => {
         "Uncaught exception in worker process",
     );
 
+    process.exitCode = 1;
     void shutdown("uncaughtException");
 });
 
@@ -192,6 +251,7 @@ process.on("unhandledRejection", (reason) => {
         "Unhandled promise rejection in worker process",
     );
 
+    process.exitCode = 1;
     void shutdown("unhandledRejection");
 });
 

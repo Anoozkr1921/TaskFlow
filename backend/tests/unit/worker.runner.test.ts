@@ -17,14 +17,40 @@ const mockLoggerWarn = jest.fn();
 const mockLoggerError = jest.fn();
 const mockLoggerFatal = jest.fn();
 
-const mockPrepareJobExecution = jest.fn();
-const mockExecuteStartedJob = jest.fn();
+const mockPrepareJobExecution = jest.fn<
+    (bullJob: never, workerId: string) => Promise<unknown>
+>();
+
+const mockExecuteStartedJob = jest.fn<
+    (job: unknown, signal: AbortSignal) => Promise<unknown>
+>();
+
+let mockWorkerProcessor:
+    | ((job: never) => Promise<unknown>)
+    | undefined;
 
 jest.unstable_mockModule("bullmq", () => ({
-    Worker: jest.fn().mockImplementation(() => ({
-        on: jest.fn(),
-        close: mockWorkerClose,
-    })),
+    Worker: jest.fn<
+        (
+            queueName: string,
+            processor: (job: never) => Promise<unknown>,
+        ) => {
+            on: jest.Mock;
+            close: typeof mockWorkerClose;
+        }
+    >().mockImplementation(
+        (
+            _queueName: string,
+            processor: (job: never) => Promise<unknown>,
+        ) => {
+            mockWorkerProcessor = processor;
+
+            return {
+                on: jest.fn(),
+                close: mockWorkerClose,
+            };
+        },
+    ),
 }));
 
 jest.unstable_mockModule("../../src/config/env.js", () => ({
@@ -85,8 +111,18 @@ describe("Worker Runner Unit Tests", () => {
 
     const originalExitCode = process.exitCode;
 
+    const preparedJob = {
+        status: "STARTED",
+        job: {
+            jobId: "job-123",
+            executionGeneration: 1,
+        },
+    };
+
     beforeEach(async () => {
         jest.resetModules();
+
+        mockWorkerProcessor = undefined;
 
         mockWorkerClose.mockReset().mockResolvedValue(undefined);
         mockRedisQuit.mockReset().mockResolvedValue("OK");
@@ -281,6 +317,112 @@ describe("Worker Runner Unit Tests", () => {
             }),
             "Worker graceful shutdown timed out",
         );
+    });
+
+    it("should abort active execution during shutdown", async () => {
+        mockPrepareJobExecution.mockImplementation(
+            async () => preparedJob,
+        );
+
+        let resolveExecution!: (value: unknown) => void;
+        let executionSignal: AbortSignal | undefined;
+
+        mockExecuteStartedJob.mockImplementation(
+            (_job, signal) => {
+                executionSignal = signal;
+
+                return new Promise<unknown>((resolve) => {
+                    resolveExecution = resolve;
+                });
+            },
+        );
+
+        let processingTask!: Promise<unknown>;
+
+        mockWorkerClose.mockImplementation(async () => {
+            await processingTask;
+        });
+
+        expect(mockWorkerProcessor).toBeDefined();
+
+        processingTask = mockWorkerProcessor!({} as never);
+
+        await Promise.resolve();
+
+        expect(executionSignal).toBeDefined();
+        expect(executionSignal!.aborted).toBe(false);
+
+        const shutdownTask = shutdown("SIGTERM");
+
+        // Shutdown must signal active execution immediately.
+        expect(executionSignal!.aborted).toBe(true);
+
+        // Simulate the handler/service completing its cleanup.
+        resolveExecution({
+            status: "LEASE_LOST",
+        });
+
+        await Promise.all([
+            processingTask,
+            shutdownTask,
+        ]);
+
+        expect(mockRedisQuit).toHaveBeenCalledTimes(1);
+        expect(mockPrismaDisconnect).toHaveBeenCalledTimes(1);
+    });
+
+    it("should abort a delivery that is still being prepared during shutdown", async () => {
+        let resolvePreparation!: (value: unknown) => void;
+
+        mockPrepareJobExecution.mockImplementation(
+            () =>
+                new Promise<unknown>((resolve) => {
+                    resolvePreparation = resolve;
+                }),
+        );
+
+        let executionSignal: AbortSignal | undefined;
+
+        mockExecuteStartedJob.mockImplementation(
+            (_job, signal) => {
+                executionSignal = signal;
+
+                return Promise.resolve({
+                    status: "LEASE_LOST",
+                });
+            },
+        );
+
+        let processingTask!: Promise<unknown>;
+
+        mockWorkerClose.mockImplementation(async () => {
+            await processingTask;
+        });
+
+        expect(mockWorkerProcessor).toBeDefined();
+
+        processingTask = mockWorkerProcessor!({} as never);
+
+        // The processor has started preparation but has not finished.
+        expect(resolvePreparation).toBeDefined();
+
+        const shutdownTask = shutdown("SIGTERM");
+
+        // Finish preparation after shutdown has already started.
+        resolvePreparation(preparedJob);
+
+        await Promise.all([
+            processingTask,
+            shutdownTask,
+        ]);
+
+        expect(executionSignal).toBeDefined();
+        expect(executionSignal!.aborted).toBe(true);
+
+        expect(mockExecuteStartedJob).toHaveBeenCalledTimes(1);
+
+        expect(mockRedisQuit).toHaveBeenCalledTimes(1);
+        expect(mockPrismaDisconnect).toHaveBeenCalledTimes(1);
     });
 
     it("should trigger graceful shutdown on SIGTERM", async () => {

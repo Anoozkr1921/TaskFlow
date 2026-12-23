@@ -251,6 +251,316 @@ describe("Job Repository Integration Tests", () => {
         }, 60_000);
     });
 
+    describe("requestCancellation()", () => {
+        it("should immediately cancel jobs that have not started executing", async () => {
+            const cancellableStatuses = [
+                JobStatus.PENDING,
+                JobStatus.SCHEDULED,
+                JobStatus.QUEUED,
+                JobStatus.RETRYING,
+            ];
+
+            for (const status of cancellableStatuses) {
+                const job = await prisma.job.create({
+                    data: {
+                        userId,
+                        type: "TEST_JOB",
+                        payload: { message: `Cancel ${status} job` },
+                        status,
+                        maxAttempts: 3,
+                        nextRunAt:
+                            status === JobStatus.SCHEDULED ||
+                                status === JobStatus.RETRYING
+                                ? new Date(Date.now() + 60_000)
+                                : null,
+                    },
+                });
+
+                const result = await jobRepository.requestCancellation(
+                    job.id,
+                    userId,
+                );
+
+                expect(result).toMatchObject({
+                    status: "CANCELLED",
+                    jobId: job.id,
+                });
+
+                const updatedJob = await prisma.job.findUniqueOrThrow({
+                    where: { id: job.id },
+                });
+
+                expect(updatedJob.status).toBe(JobStatus.CANCELLED);
+                expect(updatedJob.finishedAt).toBeInstanceOf(Date);
+                expect(updatedJob.cancelRequestedAt).not.toBeNull();
+                expect(updatedJob.nextRunAt).toBeNull();
+                expect(updatedJob.lockedBy).toBeNull();
+                expect(updatedJob.lockedUntil).toBeNull();
+
+                const cancellationLogs = await prisma.jobLog.count({
+                    where: {
+                        jobId: job.id,
+                        event: "JOB_CANCELLED",
+                    },
+                });
+
+                expect(cancellationLogs).toBe(1);
+            }
+        }, 30_000);
+
+        it("should record a cancellation request without immediately cancelling a processing job", async () => {
+            const job = await createQueuedJob();
+            const workerId = `worker-${randomUUID()}`;
+
+            const startedJob = await startJobForTest(job, workerId);
+            expect(startedJob).not.toBeNull();
+
+            const result = await jobRepository.requestCancellation(
+                job.id,
+                userId,
+            );
+
+            expect(result).toMatchObject({
+                status: "CANCELLATION_REQUESTED",
+                jobId: job.id,
+            });
+
+            const updatedJob = await prisma.job.findUniqueOrThrow({
+                where: { id: job.id },
+            });
+
+            expect(updatedJob.status).toBe(JobStatus.PROCESSING);
+            expect(updatedJob.cancelRequestedAt).toBeInstanceOf(Date);
+            expect(updatedJob.finishedAt).toBeNull();
+            expect(updatedJob.lockedBy).toBe(workerId);
+
+            const cancellationLogs = await prisma.jobLog.count({
+                where: {
+                    jobId: job.id,
+                    event: "JOB_CANCELLATION_REQUESTED",
+                },
+            });
+
+            expect(cancellationLogs).toBe(1);
+        }, 30_000);
+
+        it("should make repeated cancellation requests idempotent", async () => {
+            const job = await createQueuedJob();
+            const workerId = `worker-${randomUUID()}`;
+
+            await startJobForTest(job, workerId);
+
+            const firstRequest = await jobRepository.requestCancellation(
+                job.id,
+                userId,
+            );
+
+            const secondRequest = await jobRepository.requestCancellation(
+                job.id,
+                userId,
+            );
+
+            expect(firstRequest).toMatchObject({
+                status: "CANCELLATION_REQUESTED",
+                jobId: job.id,
+            });
+
+            expect(secondRequest).toEqual(firstRequest);
+
+            const logs = await prisma.jobLog.count({
+                where: {
+                    jobId: job.id,
+                    event: "JOB_CANCELLATION_REQUESTED",
+                },
+            });
+
+            expect(logs).toBe(1);
+        }, 30_000);
+
+        it("should reject cancellation by a different user", async () => {
+            const job = await createQueuedJob();
+
+            const anotherUser = await prisma.user.create({
+                data: {
+                    name: "Another Integration User",
+                    email: createTestEmail(`${JOB_TEST_PREFIX}other-`),
+                    passwordHash: "integration-test-password-hash",
+                },
+            });
+
+            const result = await jobRepository.requestCancellation(
+                job.id,
+                anotherUser.id,
+            );
+
+            expect(result).toBeNull();
+
+            const updatedJob = await prisma.job.findUniqueOrThrow({
+                where: { id: job.id },
+            });
+
+            expect(updatedJob.status).toBe(JobStatus.QUEUED);
+            expect(updatedJob.cancelRequestedAt).toBeNull();
+        }, 30_000);
+
+        it("should reject cancellation of a terminal job", async () => {
+            const job = await createQueuedJob();
+            const workerId = `worker-${randomUUID()}`;
+
+            const startedJob = await startJobForTest(job, workerId);
+            expect(startedJob).not.toBeNull();
+
+            await jobRepository.completeExecution({
+                jobId: job.id,
+                workerId,
+                executionGeneration: startedJob!.executionGeneration,
+                result: { success: true },
+            });
+
+            const result = await jobRepository.requestCancellation(
+                job.id,
+                userId,
+            );
+
+            expect(result).toMatchObject({
+                status: "NOT_CANCELLABLE",
+                jobId: job.id,
+                currentStatus: "COMPLETED",
+            });
+
+            const updatedJob = await prisma.job.findUniqueOrThrow({
+                where: { id: job.id },
+            });
+
+            expect(updatedJob.status).toBe(JobStatus.COMPLETED);
+        }, 30_000);
+
+        it("should allow the owning worker to finalize a requested cancellation", async () => {
+            const job = await createQueuedJob();
+            const workerId = `worker-${randomUUID()}`;
+
+            const startedJob = await startJobForTest(job, workerId);
+            expect(startedJob).not.toBeNull();
+
+            await jobRepository.requestCancellation(job.id, userId);
+
+            const renewal = await jobRepository.renewLease({
+                jobId: job.id,
+                workerId,
+                executionGeneration: startedJob!.executionGeneration,
+            });
+
+            expect(renewal).toEqual({
+                status: "CANCEL_REQUESTED",
+            });
+
+            const cancelledJob = await jobRepository.cancelExecution({
+                jobId: job.id,
+                workerId,
+                executionGeneration: startedJob!.executionGeneration,
+            });
+
+            expect(cancelledJob).toMatchObject({
+                jobId: job.id,
+                status: "CANCELLED",
+            });
+
+            const updatedJob = await prisma.job.findUniqueOrThrow({
+                where: { id: job.id },
+            });
+
+            expect(updatedJob.status).toBe(JobStatus.CANCELLED);
+            expect(updatedJob.finishedAt).toBeInstanceOf(Date);
+            expect(updatedJob.lockedBy).toBeNull();
+            expect(updatedJob.lockedUntil).toBeNull();
+
+            const cancellationLogs = await prisma.jobLog.count({
+                where: {
+                    jobId: job.id,
+                    event: "JOB_CANCELLED",
+                },
+            });
+
+            expect(cancellationLogs).toBe(1);
+        }, 30_000);
+
+        it("should persist CANCELLED instead of COMPLETED when cancellation was requested first", async () => {
+            const job = await createQueuedJob();
+            const workerId = `worker-${randomUUID()}`;
+
+            const startedJob = await startJobForTest(job, workerId);
+            expect(startedJob).not.toBeNull();
+
+            await jobRepository.requestCancellation(job.id, userId);
+
+            const result = await jobRepository.completeExecution({
+                jobId: job.id,
+                workerId,
+                executionGeneration: startedJob!.executionGeneration,
+                result: { success: true },
+            });
+
+            expect(result).toMatchObject({
+                jobId: job.id,
+                status: "CANCELLED",
+            });
+
+            const updatedJob = await prisma.job.findUniqueOrThrow({
+                where: { id: job.id },
+            });
+
+            expect(updatedJob.status).toBe(JobStatus.CANCELLED);
+
+            const completionLogs = await prisma.jobLog.count({
+                where: {
+                    jobId: job.id,
+                    event: "JOB_COMPLETED",
+                },
+            });
+
+            expect(completionLogs).toBe(0);
+        }, 30_000);
+
+        it("should persist CANCELLED instead of RETRYING when cancellation was requested first", async () => {
+            const job = await createQueuedJob();
+            const workerId = `worker-${randomUUID()}`;
+
+            const startedJob = await startJobForTest(job, workerId);
+            expect(startedJob).not.toBeNull();
+
+            await jobRepository.requestCancellation(job.id, userId);
+
+            const result = await jobRepository.failExecution({
+                jobId: job.id,
+                workerId,
+                executionGeneration: startedJob!.executionGeneration,
+                retryable: true,
+                error: "Temporary network failure",
+            });
+
+            expect(result).toMatchObject({
+                jobId: job.id,
+                status: "CANCELLED",
+            });
+
+            const updatedJob = await prisma.job.findUniqueOrThrow({
+                where: { id: job.id },
+            });
+
+            expect(updatedJob.status).toBe(JobStatus.CANCELLED);
+            expect(updatedJob.finishedAt).toBeInstanceOf(Date);
+
+            const failureLogs = await prisma.jobLog.count({
+                where: {
+                    jobId: job.id,
+                    event: "JOB_EXECUTION_FAILED",
+                },
+            });
+
+            expect(failureLogs).toBe(0);
+        }, 30_000);
+    });
+
     describe("renewLease()", () => {
         it("should successfully renew a valid worker lease", async () => {
             const job = await createQueuedJob();
@@ -268,12 +578,17 @@ describe("Job Repository Integration Tests", () => {
             expect(renewedJob).not.toBeNull();
 
             expect(renewedJob).toMatchObject({
+                status: "RENEWED",
                 jobId: job.id,
                 workerId,
                 executionGeneration: startedJob!.executionGeneration,
             });
 
-            expect(renewedJob!.leaseExpiresAt.getTime()).toBeGreaterThan(
+            if (renewedJob?.status !== "RENEWED") {
+                throw new Error("Expected lease renewal to succeed");
+            }
+
+            expect(renewedJob.leaseExpiresAt.getTime()).toBeGreaterThan(
                 startedJob!.leaseExpiresAt.getTime(),
             );
 
@@ -287,7 +602,7 @@ describe("Job Repository Integration Tests", () => {
                 startedJob!.executionGeneration,
             );
             expect(updatedJob.lockedUntil!.getTime()).toBe(
-                renewedJob!.leaseExpiresAt.getTime(),
+                renewedJob.leaseExpiresAt.getTime(),
             );
         });
 

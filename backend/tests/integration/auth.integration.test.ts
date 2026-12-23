@@ -15,6 +15,7 @@ import request from "supertest";
 import app from "../../src/app.js";
 import { prisma } from "../../src/config/database.js";
 import redis from "../../src/config/redis.js";
+import { sessionService } from "../../src/modules/auth/session.service.js";
 import { cleanupTestDatabase, createTestEmail } from "../helpers/test-db.js";
 
 const createRateLimitTestId = (): string => randomUUID();
@@ -58,10 +59,16 @@ describe("Auth integration tests", () => {
     }, 30000);
 
     afterAll(async () => {
-        await cleanupTestDatabase();
-        await prisma.$disconnect();
-        await redis.quit();
-    }, 30000);
+        try {
+            await cleanupTestDatabase();
+        } finally {
+            try {
+                await prisma.$disconnect();
+            } finally {
+                await redis.quit();
+            }
+        }
+    }, 30_000);
 
     describe("POST /api/v1/auth/register", () => {
         it("should register a new user successfully", async () => {
@@ -212,7 +219,47 @@ describe("Auth integration tests", () => {
             expect(response.status).toBe(401);
             expect(response.body.success).toBe(false);
         });
+        it.each(["SUSPENDED", "DEACTIVATED"] as const)(
+            "should reject login for a %s account",
+            async (status) => {
+                const rateLimitId = createRateLimitTestId();
+                const email = createTestEmail(AUTH_TEST_PREFIX);
+                const password = "StrongPassword123!";
 
+                await request(app)
+                    .post("/api/v1/auth/register")
+                    .set("X-Test-Rate-Limit-ID", rateLimitId)
+                    .send({
+                        name: "Inactive Login User",
+                        email,
+                        password,
+                    });
+
+                await prisma.user.update({
+                    where: { email },
+                    data: { status },
+                });
+
+                const response = await request(app)
+                    .post("/api/v1/auth/login")
+                    .set("X-Test-Rate-Limit-ID", rateLimitId)
+                    .send({ email, password });
+
+                expect(response.status).toBe(403);
+                expect(response.body.success).toBe(false);
+
+                const user = await prisma.user.findUnique({
+                    where: { email },
+                });
+
+                const refreshTokens = await prisma.refreshToken.findMany({
+                    where: { userId: user!.id },
+                });
+
+                expect(refreshTokens).toHaveLength(0);
+            },
+            30000
+        );
         it("should reject login for an unregistered email", async () => {
             const rateLimitId = createRateLimitTestId();
 
@@ -226,6 +273,99 @@ describe("Auth integration tests", () => {
 
             expect(response.status).toBe(401);
         });
+        it("should reject session creation when account suspension holds the user-row lock first", async () => {
+            const rateLimitId = createRateLimitTestId();
+            const email = createTestEmail(AUTH_TEST_PREFIX);
+            const password = "StrongPassword123!";
+
+            await request(app)
+                .post("/api/v1/auth/register")
+                .set("X-Test-Rate-Limit-ID", rateLimitId)
+                .send({
+                    name: "Concurrent Suspension User",
+                    email,
+                    password,
+                });
+
+            const user = await prisma.user.findUnique({
+                where: { email },
+            });
+
+            expect(user).not.toBeNull();
+
+            let signalLockAcquired!: () => void;
+            let releaseTransaction!: () => void;
+
+            const lockAcquired = new Promise<void>((resolve) => {
+                signalLockAcquired = resolve;
+            });
+
+            const transactionGate = new Promise<void>((resolve) => {
+                releaseTransaction = resolve;
+            });
+
+            const suspensionTransaction = prisma.$transaction(
+                async (tx) => {
+                    await tx.$queryRaw`
+                SELECT id
+                FROM users
+                WHERE id = ${user!.id}::uuid
+                FOR UPDATE
+            `;
+
+                    signalLockAcquired();
+
+                    // Keep the user-row lock until the test releases it.
+                    await transactionGate;
+
+                    await tx.user.update({
+                        where: { id: user!.id },
+                        data: { status: "SUSPENDED" },
+                    });
+                },
+                {
+                    maxWait: 10000,
+                    timeout: 20000,
+                }
+            );
+
+            try {
+                // Ensure Transaction A owns the lock before starting session creation.
+                await lockAcquired;
+
+                const sessionPromise = sessionService.createSession(
+                    user!.id,
+                    user!.role,
+                    user!.tokenVersion
+                );
+
+                const rejection = expect(sessionPromise).rejects.toThrow(
+                    "Your account is not active"
+                );
+
+                // Suspension updates the account before releasing the lock.
+                releaseTransaction();
+
+                await suspensionTransaction;
+                await rejection;
+
+                const refreshTokens = await prisma.refreshToken.findMany({
+                    where: { userId: user!.id },
+                });
+
+                expect(refreshTokens).toHaveLength(0);
+
+                const updatedUser = await prisma.user.findUnique({
+                    where: { id: user!.id },
+                });
+
+                expect(updatedUser!.status).toBe("SUSPENDED");
+            } finally {
+                // Prevent a hanging transaction if an assertion or query fails.
+                releaseTransaction();
+                await suspensionTransaction;
+            }
+        }, 30000);
     });
 
     describe("POST /api/v1/auth/refresh", () => {
@@ -283,7 +423,64 @@ describe("Auth integration tests", () => {
             expect(tokens[0].replacedByTokenId).toBe(tokens[1].id);
             expect(tokens[1].revokedAt).toBeNull();
         }, 30000);
+        it.each(["SUSPENDED", "DEACTIVATED"] as const)(
+            "should reject refresh for a %s account and revoke its token family",
+            async (status) => {
+                const rateLimitId = createRateLimitTestId();
+                const email = createTestEmail(AUTH_TEST_PREFIX);
+                const password = "StrongPassword123!";
 
+                await request(app)
+                    .post("/api/v1/auth/register")
+                    .set("X-Test-Rate-Limit-ID", rateLimitId)
+                    .send({
+                        name: "Inactive Refresh User",
+                        email,
+                        password,
+                    });
+
+                const loginResponse = await request(app)
+                    .post("/api/v1/auth/login")
+                    .set("X-Test-Rate-Limit-ID", rateLimitId)
+                    .send({ email, password });
+
+                expect(loginResponse.status).toBe(200);
+
+                const refreshCookie = extractRefreshCookie(
+                    loginResponse.headers["set-cookie"]
+                );
+
+                const user = await prisma.user.findUnique({
+                    where: { email },
+                });
+
+                expect(user).not.toBeNull();
+
+                await prisma.user.update({
+                    where: { id: user!.id },
+                    data: { status },
+                });
+
+                const refreshResponse = await request(app)
+                    .post("/api/v1/auth/refresh")
+                    .set("X-Test-Rate-Limit-ID", rateLimitId)
+                    .set("Cookie", refreshCookie);
+
+                expect(refreshResponse.status).toBe(403);
+                expect(refreshResponse.body.success).toBe(false);
+
+                const refreshTokens = await prisma.refreshToken.findMany({
+                    where: { userId: user!.id },
+                });
+
+                expect(refreshTokens.length).toBeGreaterThan(0);
+
+                for (const token of refreshTokens) {
+                    expect(token.revokedAt).not.toBeNull();
+                }
+            },
+            30000
+        );
 
         it("should reject refresh-token recovery when the encrypted replacement token is tampered with", async () => {
             const rateLimitId = createRateLimitTestId();

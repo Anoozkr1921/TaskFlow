@@ -1,16 +1,30 @@
-
 import { prisma } from "../../config/database.js";
 
 export const authRepository = {
     async findUserByEmail(email: string) {
         return prisma.user.findUnique({
             where: { email },
+            select: {
+                id: true,
+                name: true,
+                email: true,
+                passwordHash: true,
+                role: true,
+                status: true,
+                tokenVersion: true,
+            },
         });
     },
 
     async findUserById(userId: string) {
         return prisma.user.findUnique({
             where: { id: userId },
+            select: {
+                id: true,
+                role: true,
+                status: true,
+                tokenVersion: true,
+            },
         });
     },
 

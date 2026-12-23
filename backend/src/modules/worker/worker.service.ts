@@ -4,6 +4,7 @@ import type {
     CompletedJob,
     FailedExecutionResult,
     StartedJob,
+    CancelledExecutionResult,
 } from "../jobs/job.types.js";
 
 import {
@@ -17,6 +18,7 @@ import { startWorkerLeaseHeartbeat } from "./worker.lease.util.js";
 export type WorkerExecutionResult =
     | { status: "COMPLETED"; job: CompletedJob }
     | { status: "FAILED"; job: FailedExecutionResult }
+    | { status: "CANCELLED"; job: CancelledExecutionResult }
     | { status: "LEASE_LOST" };
 
 export async function executeStartedJob(
@@ -40,16 +42,21 @@ export async function executeStartedJob(
         return { status: "LEASE_LOST" };
     }
 
+    const executionContext = {
+        jobId: job.jobId,
+        workerId: job.workerId,
+        executionGeneration: job.executionGeneration,
+    };
+
     const heartbeat = startWorkerLeaseHeartbeat(
-        {
-            jobId: job.jobId,
-            workerId: job.workerId,
-            executionGeneration: job.executionGeneration,
-        },
+        executionContext,
         controller,
     );
 
-    const executionOutcome = await executeJobHandler(job, controller.signal)
+    const executionOutcome = await executeJobHandler(
+        job,
+        controller.signal,
+    )
         .then((result) => ({
             success: true as const,
             result,
@@ -64,16 +71,36 @@ export async function executeStartedJob(
 
     signal.removeEventListener("abort", abortHandler);
 
-    // Never persist an outcome after losing execution authority.
-    if (heartbeat.getFailure() !== null || controller.signal.aborted) {
+    // A failed renewal means this worker no longer has authority.
+    if (heartbeat.getFailure() !== null) {
+        return { status: "LEASE_LOST" };
+    }
+
+    // Cancellation is different from losing the lease.
+    if (heartbeat.isCancellationRequested()) {
+        const cancelledJob = await jobRepository.cancelExecution(
+            executionContext,
+        );
+
+        if (!cancelledJob) {
+            return { status: "LEASE_LOST" };
+        }
+
+        return {
+            status: "CANCELLED",
+            job: cancelledJob,
+        };
+    }
+
+    // An external abort (for example, worker shutdown) is not
+    // automatically a user cancellation.
+    if (controller.signal.aborted) {
         return { status: "LEASE_LOST" };
     }
 
     if (!executionOutcome.success) {
         const failedJob = await jobRepository.failExecution({
-            jobId: job.jobId,
-            workerId: job.workerId,
-            executionGeneration: job.executionGeneration,
+            ...executionContext,
             error: getJobErrorMessage(executionOutcome.error),
             retryable: isRetryableJobError(executionOutcome.error),
         });
@@ -82,12 +109,21 @@ export async function executeStartedJob(
             return { status: "LEASE_LOST" };
         }
 
-        return { status: "FAILED", job: failedJob };
+        if (failedJob.status === "CANCELLED") {
+            return {
+                status: "CANCELLED",
+                job: failedJob,
+            };
+        }
+
+        return {
+            status: "FAILED",
+            job: failedJob,
+        };
     }
+
     const completedJob = await jobRepository.completeExecution({
-        jobId: job.jobId,
-        workerId: job.workerId,
-        executionGeneration: job.executionGeneration,
+        ...executionContext,
         result: executionOutcome.result,
     });
 
@@ -95,5 +131,15 @@ export async function executeStartedJob(
         return { status: "LEASE_LOST" };
     }
 
-    return { status: "COMPLETED", job: completedJob };
+    if (completedJob.status === "CANCELLED") {
+        return {
+            status: "CANCELLED",
+            job: completedJob,
+        };
+    }
+
+    return {
+        status: "COMPLETED",
+        job: completedJob,
+    };
 }

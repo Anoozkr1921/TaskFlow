@@ -1,5 +1,6 @@
 
-import { JsonValue } from "../../utils/json.util.js";
+import type { JsonValue } from "../../utils/json.util.js";
+
 /**
  * Input required to claim a job for execution.
  */
@@ -8,11 +9,10 @@ export interface ClaimJobInput {
     workerId: string;
     queueGeneration: number;
 }
+
 /**
  * Identifies the worker that currently owns a job.
- *
  * executionGeneration acts as a fencing token.
- * Every execution operation must carry this context.
  */
 export interface WorkerExecutionContext {
     jobId: string;
@@ -27,22 +27,10 @@ export interface ClaimedJob extends WorkerExecutionContext {
     type: string;
     queueName: string;
     payload: unknown;
-
     attempts: number;
     maxAttempts: number;
-
     leaseExpiresAt: Date;
 }
-
-/**
- * A claim can either succeed or fail normally.
- */
-export type ClaimJobResult = ClaimedJob | null;
-
-/**
- * Input required to start executing a claimed job.
- */
-export type StartExecutionInput = WorkerExecutionContext;
 
 /**
  * Job data returned after execution successfully starts.
@@ -51,48 +39,57 @@ export interface StartedJob extends ClaimedJob {
     startedAt: Date;
     lastAttemptAt: Date;
 }
+
+/**
+ * Result of renewing a worker's lease.
+ */
+export type RenewLeaseResult =
+    | {
+        status: "RENEWED";
+        jobId: string;
+        workerId: string;
+        executionGeneration: number;
+        leaseExpiresAt: Date;
+    }
+    | {
+        status: "CANCEL_REQUESTED";
+    };
+
 /**
  * Input required to renew a worker's job lease.
  */
 export type RenewLeaseInput = WorkerExecutionContext;
-/**
- * Result returned after a successful lease renewal.
- */
-export interface RenewLeaseResult {
-    jobId: string;
-    workerId: string;
-    executionGeneration: number;
-    leaseExpiresAt: Date;
-}
 
 /**
  * Input required to mark a job as successfully completed.
  */
-export interface CompleteExecutionInput
-    extends WorkerExecutionContext {
+export interface CompleteExecutionInput extends WorkerExecutionContext {
     result: JsonValue;
 }
 
-/**
- * Result returned after successful job completion.
- */
 export interface CompletedJob {
     jobId: string;
     status: "COMPLETED";
     finishedAt: Date;
 }
+
+/**
+ * Result when completion is replaced by cancellation.
+ */
+export interface CancelledExecutionResult {
+    jobId: string;
+    status: "CANCELLED";
+    finishedAt: Date;
+}
+
 /**
  * Input required to record a job execution failure.
  */
-export interface FailExecutionInput
-    extends WorkerExecutionContext {
+export interface FailExecutionInput extends WorkerExecutionContext {
     error: string;
     retryable: boolean;
 }
 
-/**
- * Result returned after recording an execution failure.
- */
 export interface FailedExecutionResult {
     jobId: string;
     status: "FAILED" | "DEAD_LETTER" | "RETRYING";
@@ -101,3 +98,41 @@ export interface FailedExecutionResult {
     finishedAt: Date | null;
     nextRunAt: Date | null;
 }
+
+/**
+ * Possible outcomes when a worker finishes an execution.
+ */
+export type ExecutionFinalizationResult =
+    | CompletedJob
+    | FailedExecutionResult
+    | CancelledExecutionResult;
+
+/**
+ * Input required to persist cancellation from an active worker.
+ */
+export type CancelExecutionInput = WorkerExecutionContext;
+
+/**
+ * Result of an API cancellation request.
+ */
+export type RequestCancellationResult =
+    | {
+        status: "CANCELLED";
+        jobId: string;
+        finishedAt: Date;
+    }
+    | {
+        status: "CANCELLATION_REQUESTED";
+        jobId: string;
+        requestedAt: Date;
+    }
+    | {
+        status: "ALREADY_CANCELLED";
+        jobId: string;
+        finishedAt: Date | null;
+    }
+    | {
+        status: "NOT_CANCELLABLE";
+        jobId: string;
+        currentStatus: string;
+    };

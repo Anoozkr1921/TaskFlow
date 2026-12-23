@@ -30,10 +30,11 @@ describe("Worker Lease Heartbeat", () => {
     };
 
     const renewedLease: RenewLeaseResult = {
+        status: "RENEWED",
         jobId: context.jobId,
         workerId: context.workerId,
         executionGeneration: context.executionGeneration,
-        leaseExpiresAt: new Date(),
+        leaseExpiresAt: new Date(Date.now() + 60_000),
     };
 
     beforeEach(() => {
@@ -184,4 +185,69 @@ describe("Worker Lease Heartbeat", () => {
         expect(controller.signal.aborted).toBe(false);
         expect(heartbeat.getFailure()).toBeNull();
     });
+
+    it("should not start a renewal after external abort", async () => {
+        renewLeaseMock.mockResolvedValue(renewedLease);
+
+        const controller = new AbortController();
+
+        const heartbeat = startWorkerLeaseHeartbeat(
+            context,
+            controller,
+        );
+
+        // Abort before the first scheduled renewal.
+        controller.abort(new Error("Worker shutting down"));
+
+        await jest.advanceTimersByTimeAsync(
+            RENEW_INTERVAL_MS * 2,
+        );
+
+        expect(renewLeaseMock).not.toHaveBeenCalled();
+        expect(controller.signal.aborted).toBe(true);
+        expect(heartbeat.getFailure()).toBeNull();
+
+        await heartbeat.stop();
+    });
+
+    it("should not schedule another renewal when aborted during an in-flight renewal", async () => {
+        let resolveRenewal!: (
+            value: RenewLeaseResult | null,
+        ) => void;
+
+        renewLeaseMock.mockImplementation(
+            () =>
+                new Promise<RenewLeaseResult | null>((resolve) => {
+                    resolveRenewal = resolve;
+                }),
+        );
+
+        const controller = new AbortController();
+
+        const heartbeat = startWorkerLeaseHeartbeat(
+            context,
+            controller,
+        );
+
+        await jest.advanceTimersByTimeAsync(
+            RENEW_INTERVAL_MS,
+        );
+
+        expect(renewLeaseMock).toHaveBeenCalledTimes(1);
+
+        // Abort while the database renewal is still pending.
+        controller.abort(new Error("Worker shutting down"));
+
+        resolveRenewal(renewedLease);
+
+        await heartbeat.stop();
+
+        await jest.advanceTimersByTimeAsync(
+            RENEW_INTERVAL_MS * 2,
+        );
+
+        expect(renewLeaseMock).toHaveBeenCalledTimes(1);
+        expect(heartbeat.getFailure()).toBeNull();
+    });
+
 });

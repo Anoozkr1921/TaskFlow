@@ -1,9 +1,10 @@
-
 import jwt, { type SignOptions } from "jsonwebtoken";
 import { createHash } from "node:crypto";
 import type { JwtPayload } from "jsonwebtoken";
 
 import { env } from "../../config/env.js";
+
+const JWT_ALGORITHM = "HS256" as const;
 
 interface AccessTokenPayload {
     userId: string;
@@ -29,6 +30,7 @@ export const tokenService = {
         };
 
         return jwt.sign(payload, env.JWT_ACCESS_SECRET, {
+            algorithm: JWT_ALGORITHM,
             subject: userId,
             expiresIn: env.JWT_ACCESS_EXPIRES_IN as SignOptions["expiresIn"],
         });
@@ -45,6 +47,7 @@ export const tokenService = {
         };
 
         return jwt.sign(payload, env.JWT_REFRESH_SECRET, {
+            algorithm: JWT_ALGORITHM,
             subject: userId,
             jwtid: tokenId,
             expiresIn: env.JWT_REFRESH_EXPIRES_IN as SignOptions["expiresIn"],
@@ -52,11 +55,19 @@ export const tokenService = {
     },
 
     verifyAccessToken(token: string) {
-        return jwt.verify(token, env.JWT_ACCESS_SECRET);
+        return jwt.verify(
+            token,
+            env.JWT_ACCESS_SECRET,
+            { algorithms: [JWT_ALGORITHM] }
+        );
     },
 
     verifyRefreshToken(token: string) {
-        return jwt.verify(token, env.JWT_REFRESH_SECRET);
+        return jwt.verify(
+            token,
+            env.JWT_REFRESH_SECRET,
+            { algorithms: [JWT_ALGORITHM] }
+        );
     },
 
     hashRefreshToken(token: string): string {
@@ -64,8 +75,13 @@ export const tokenService = {
             .update(token)
             .digest("hex");
     },
+
     verifyAndDecodeRefreshToken(token: string) {
-        const decoded = jwt.verify(token, env.JWT_REFRESH_SECRET);
+        const decoded = jwt.verify(
+            token,
+            env.JWT_REFRESH_SECRET,
+            { algorithms: [JWT_ALGORITHM] }
+        );
 
         if (typeof decoded === "string") {
             throw new Error("Invalid refresh token payload");
