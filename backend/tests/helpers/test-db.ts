@@ -31,7 +31,7 @@ export const cleanupTestDatabase = async (
         return;
     }
 
-    // 2. Find jobs belonging to those users.
+    // 2. Delete jobs and their restricted outbox relations.
     const testJobs = await prisma.job.findMany({
         where: {
             userId: {
@@ -46,7 +46,6 @@ export const cleanupTestDatabase = async (
     const jobIds = testJobs.map((job) => job.id);
 
     if (jobIds.length > 0) {
-        // 3. Delete outbox events first (Job relation uses Restrict).
         await prisma.outboxEvent.deleteMany({
             where: {
                 jobId: {
@@ -55,8 +54,6 @@ export const cleanupTestDatabase = async (
             },
         });
 
-        // 4. Delete jobs.
-        // JobLogs and IdempotencyRecords are cascade-deleted.
         await prisma.job.deleteMany({
             where: {
                 id: {
@@ -66,7 +63,75 @@ export const cleanupTestDatabase = async (
         });
     }
 
-    // 5. Delete users.
+    // 3. Find workspaces owned by these users.
+    const workspaces = await prisma.workspace.findMany({
+        where: {
+            ownerId: {
+                in: userIds,
+            },
+        },
+        select: {
+            id: true,
+        },
+    });
+
+    const workspaceIds = workspaces.map((workspace) => workspace.id);
+
+    if (workspaceIds.length > 0) {
+        // 4. Delete tasks from the leaves upward.
+        // The self-referencing parent relation uses ON DELETE RESTRICT.
+        while (true) {
+            const deleted = await prisma.task.deleteMany({
+                where: {
+                    workspaceId: {
+                        in: workspaceIds,
+                    },
+                    subtasks: {
+                        none: {},
+                    },
+                },
+            });
+
+            if (deleted.count === 0) {
+                const remaining = await prisma.task.count({
+                    where: {
+                        workspaceId: {
+                            in: workspaceIds,
+                        },
+                    },
+                });
+
+                if (remaining > 0) {
+                    throw new Error(
+                        `Test cleanup could not delete ${remaining} remaining tasks. ` +
+                        "Check for an invalid task hierarchy."
+                    );
+                }
+
+                break;
+            }
+        }
+
+        // 5. Delete projects after all their tasks are physically deleted.
+        await prisma.project.deleteMany({
+            where: {
+                workspaceId: {
+                    in: workspaceIds,
+                },
+            },
+        });
+
+        // 6. Delete workspaces after their productivity data is removed.
+        await prisma.workspace.deleteMany({
+            where: {
+                id: {
+                    in: workspaceIds,
+                },
+            },
+        });
+    }
+
+    // 7. Delete users last.
     // RefreshTokens and other cascading relations are handled by the database.
     await prisma.user.deleteMany({
         where: {

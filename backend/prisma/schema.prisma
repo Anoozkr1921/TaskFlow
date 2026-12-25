@@ -47,6 +47,26 @@ enum UserStatus {
   SUSPENDED
   DEACTIVATED
 }
+enum ProjectStatus {
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  BLOCKED
+  COMPLETED
+  CANCELLED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
 
 // ==========================================
 // USER
@@ -83,6 +103,9 @@ model Workspace {
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  projects Project[]
+  tasks    Task[]
 
   @@map("workspaces")
 }
@@ -265,4 +288,77 @@ model RefreshToken {
   @@index([expiresAt])
   @@index([revokedAt])
   @@map("refresh_tokens")
+}
+// ==========================================
+// PROJECTS
+// ==========================================
+
+model Project {
+  id          String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id") @db.Uuid
+
+  name        String        @db.VarChar(150)
+  description String?       @db.Text
+  status      ProjectStatus @default(ACTIVE)
+
+  startDate DateTime? @map("start_date") @db.Date
+  dueDate   DateTime? @map("due_date") @db.Date
+
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  tasks Task[]
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, deletedAt, createdAt])
+  @@index([workspaceId, status, deletedAt])
+  @@map("projects")
+}
+
+// ==========================================
+// TASKS
+// ==========================================
+
+model Task {
+  id          String @id @default(uuid()) @db.Uuid
+  workspaceId String @map("workspace_id") @db.Uuid
+
+  projectId    String? @map("project_id") @db.Uuid
+  parentTaskId String? @map("parent_task_id") @db.Uuid
+
+  title       String  @db.VarChar(200)
+  description String? @db.Text
+
+  status   TaskStatus   @default(TODO)
+  priority TaskPriority @default(MEDIUM)
+
+  dueDate      DateTime? @map("due_date") @db.Date
+  completedAt  DateTime? @map("completed_at") @db.Timestamptz(6)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  position Int @default(0)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+
+  project Project? @relation(fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: Restrict)
+  parentTask Task? @relation("TaskHierarchy", fields: [workspaceId, parentTaskId], references: [workspaceId, id], onDelete: Restrict)
+
+  subtasks Task[] @relation("TaskHierarchy")
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, deletedAt, createdAt])
+  @@index([workspaceId, status, deletedAt])
+  @@index([workspaceId, priority, deletedAt])
+  @@index([workspaceId, dueDate, deletedAt])
+  @@index([workspaceId, projectId, deletedAt, position])
+  @@index([workspaceId, parentTaskId, deletedAt, position])
+  @@index([projectId])
+  @@map("tasks")
 }
