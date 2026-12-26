@@ -1,3 +1,4 @@
+
 import type { Request, Response, NextFunction } from "express";
 import type { JwtPayload } from "jsonwebtoken";
 
@@ -49,25 +50,31 @@ export const authenticate = async (
             throw new AppError("Invalid access token", 401);
         }
 
-        // Fetch the latest user information from PostgreSQL.
+        // Fetch the latest user and workspace information from PostgreSQL.
         const user = await authRepository.findUserById(payload.userId);
 
         if (!user) {
             throw new AppError("User not found", 401);
         }
-        // Reject access tokens issued before the user's token version changed.
+
         if (payload.tokenVersion !== user.tokenVersion) {
             throw new AppError("Access token has been revoked", 401);
         }
-        // Reject suspended and deactivated accounts.
+
         if (user.status !== "ACTIVE") {
             throw new AppError("Your account is not active", 403);
         }
 
-        // Always use the current database role, not the JWT role.
+        // A valid account must have an associated personal workspace.
+        if (!user.workspace) {
+            throw new AppError("User workspace is unavailable", 403);
+        }
+
+        // Always use current database values, never JWT-supplied values.
         req.user = {
             userId: user.id,
             role: user.role,
+            workspaceId: user.workspace.id,
         };
 
         next();

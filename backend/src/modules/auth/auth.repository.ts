@@ -1,3 +1,4 @@
+
 import { prisma } from "../../config/database.js";
 
 export const authRepository = {
@@ -24,6 +25,11 @@ export const authRepository = {
                 role: true,
                 status: true,
                 tokenVersion: true,
+                workspace: {
+                    select: {
+                        id: true,
+                    },
+                },
             },
         });
     },

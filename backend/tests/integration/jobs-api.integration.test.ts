@@ -53,6 +53,19 @@ describe("Job Cancellation API Integration Tests", () => {
             },
         });
 
+        await prisma.workspace.createMany({
+            data: [
+                {
+                    ownerId: owner.id,
+                    name: "Personal",
+                },
+                {
+                    ownerId: otherUser.id,
+                    name: "Personal",
+                },
+            ],
+        });
+
         ownerId = owner.id;
 
         ownerAccessToken = tokenService.generateAccessToken(

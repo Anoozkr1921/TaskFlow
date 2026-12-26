@@ -853,7 +853,7 @@ describe("Auth integration tests", () => {
             const email = createTestEmail(AUTH_TEST_PREFIX);
             const password = "StrongPassword123!";
 
-            await request(app)
+            const registerResponse = await request(app)
                 .post("/api/v1/auth/register")
                 .set("X-Test-Rate-Limit-ID", rateLimitId)
                 .send({
@@ -861,6 +861,8 @@ describe("Auth integration tests", () => {
                     email,
                     password,
                 });
+
+            expect(registerResponse.status).toBe(201);
 
             const loginResponse = await request(app)
                 .post("/api/v1/auth/login")

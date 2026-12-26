@@ -56,6 +56,9 @@ describe("Authentication Middleware", () => {
         role: "USER" | "ADMIN";
         status: "ACTIVE" | "SUSPENDED" | "DEACTIVATED";
         tokenVersion: number;
+        workspace: {
+            id: string;
+        } | null;
     };
 
     const createMockUser = (
@@ -69,8 +72,10 @@ describe("Authentication Middleware", () => {
         role,
         status,
         tokenVersion,
+        workspace: {
+            id: "test-workspace-id",
+        },
     });
-
     beforeEach(() => {
         jest.clearAllMocks();
 
@@ -281,6 +286,7 @@ describe("Authentication Middleware", () => {
         expect(req.user).toEqual({
             userId,
             role: "ADMIN",
+            workspaceId: "test-workspace-id",
         });
 
         expect(next).toHaveBeenCalledTimes(1);

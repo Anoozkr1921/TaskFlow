@@ -1,3 +1,4 @@
+
 export { };
 
 declare global {
@@ -6,6 +7,7 @@ declare global {
             user?: {
                 userId: string;
                 role: "USER" | "ADMIN";
+                workspaceId: string;
             };
         }
     }
