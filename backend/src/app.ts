@@ -10,6 +10,7 @@ import logger from "./config/logger.js";
 
 import authRoutes from "./modules/auth/auth.routes.js";
 import jobsRoutes from "./modules/jobs/jobs.routes.js";
+import projectsRoutes from "./modules/projects/project.routes.js";
 
 import { errorHandler } from "./middleware/error.middleware.js";
 
@@ -47,6 +48,9 @@ app.use("/api/v1/auth", authRoutes);
 
 // Job routes
 app.use("/api/v1/jobs", jobsRoutes);
+
+// Project routes
+app.use("/api/v1/projects", projectsRoutes);
 
 // Handle unknown routes
 app.use((_req, res) => {
