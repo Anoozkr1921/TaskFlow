@@ -196,7 +196,7 @@ describe("Project repository integration", () => {
         });
 
         it("applies pagination correctly", async () => {
-            const projects = await Promise.all(
+            await Promise.all(
                 Array.from({ length: 3 }, (_, index) =>
                     projectRepository.create({
                         workspaceId,
@@ -205,22 +205,24 @@ describe("Project repository integration", () => {
                 ),
             );
 
-            const result = await projectRepository.findMany({
+            const allProjects = await projectRepository.findMany({
+                workspaceId,
+                skip: 0,
+                take: 100,
+            });
+
+            const secondProject = await projectRepository.findMany({
                 workspaceId,
                 skip: 1,
                 take: 1,
             });
 
-            expect(result.projects).toHaveLength(1);
-            expect(result.total).toBeGreaterThanOrEqual(3);
-
-            const returnedIds = result.projects.map(
-                (project) => project.id,
+            expect(secondProject.projects).toHaveLength(1);
+            expect(secondProject.total).toBe(allProjects.total);
+            expect(secondProject.projects[0].id).toBe(
+                allProjects.projects[1].id,
             );
-
-            expect(returnedIds).not.toContain(projects[0].id);
         });
-
         it("filters projects by status", async () => {
             const activeProject = await projectRepository.create({
                 workspaceId,
